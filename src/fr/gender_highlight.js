@@ -163,6 +163,26 @@ const PREPOSITION_TRIGGERS = new Set([
   "à", "de", "entre", "sans", "par", "sur", "avec", "en", "chaque", "pour",
   "quelque", "contre", "ni",
 ]);
+// a present form of avoir ("il a soif", "j’ai faim", "ils ont peur") is a
+// trigger of its own kind: only the FIRST word after it is checked, and only
+// when it is an unambiguous noun - a word that is also an adjective or a verb
+// form ("il a chaud", "il a fait", "il a été") is left alone, since the word
+// after "a" is far more often a participle or an adverb than a noun. Only the
+// lowercase spelling counts (a capital "A" opening a sentence is the
+// preposition "à"), and a negated clause is skipped ("je n’ai personne",
+// "il n’y a personne": the word is a pronoun there)
+const AVOIR_TOKEN_RE = /^(?:[Jj]['’])?(?:a|as|ai|avons|avez|ont)$/u;
+function isAvoirTrigger(tokens, i) {
+  if (!AVOIR_TOKEN_RE.test(tokens[i])) return false;
+  let seen = 0;
+  for (let k = i - 1; k >= 0 && seen < 3; k--) {
+    if (/^\s+$/.test(tokens[k])) continue;
+    seen++;
+    if (/^(?:ne|n['’]\p{L}*)$/iu.test(tokens[k].replace(/[^\p{L}'’]/gu, ""))) return false;
+    if (CLAUSE_BREAK_RE.test(tokens[k])) break;
+  }
+  return true;
+}
 // "de"/"à" get the same 3-word adjective lookahead as articles (e.g. "de
 // haute naissance", "à haute voix") - the other prepositions stay at 1
 // word, since they were not reported to need it and a wider window raises
@@ -561,6 +581,7 @@ function findArticleInfo(tokens, i, cache) {
   let isGenderArticle = false;
   let isPluralArticle = false;
   let isPrepositionTrigger = false;
+  let isAvoir = false;
   let expectedGender = null;
 
   if (elisionMatch) {
@@ -587,6 +608,9 @@ function findArticleInfo(tokens, i, cache) {
     isPluralArticle = true;
   } else if (PREPOSITION_TRIGGERS.has(effectiveToken)) {
     isPrepositionTrigger = true;
+  } else if (isAvoirTrigger(tokens, i)) {
+    isPrepositionTrigger = true;
+    isAvoir = true;
   }
 
   if (!isGenderArticle && !isPluralArticle && !isPrepositionTrigger) {
@@ -692,7 +716,7 @@ function findArticleInfo(tokens, i, cache) {
   }
 
   const maxCandidates =
-    isPrepositionTrigger && NARROW_PREPOSITIONS.has(effectiveToken) ? 1 : 3;
+    isPrepositionTrigger && (isAvoir || NARROW_PREPOSITIONS.has(effectiveToken)) ? 1 : 3;
   const candidates = [];
   // tracks the previous non-whitespace "word", whether or not it became a
   // candidate, so filler right after "en"/"de"/"à" can be recognized even
@@ -794,6 +818,7 @@ function findArticleInfo(tokens, i, cache) {
     expectedGender,
     candidates,
     mustBeNoun,
+    isAvoir,
     phraseEnds,
   };
 }
@@ -845,6 +870,7 @@ function highlightNounGender(line, nounGender, cache) {
       expectedGender,
       candidates,
       mustBeNoun,
+      isAvoir,
     } = info;
     const isTout = TOUT_FORMS.has(cleanWord(articlePrefix));
     const isSuperlative =
@@ -933,6 +959,10 @@ function highlightNounGender(line, nounGender, cache) {
       const entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
         ? { ...rawEntry, isAdjective: true }
         : rawEntry;
+      // after a form of avoir only an unambiguous noun counts (see isAvoirTrigger)
+      if (isAvoir && (entry.isAdjective || entry.isVerb)) {
+        continue;
+      }
       if (!entry.isAdjective && !entry.isVerb) {
         matchedGender = entry.gender;
         matchedCandidate = candidate;
@@ -1195,7 +1225,7 @@ async function getYandexJson(word) {
 // gender, or (like "feu") a real but vanishingly rare second sense ("feu
 // mon père" = my late father) that makes the fallback-chain wrongly skip
 // past the common noun reading ("feu" = fire) to an unrelated later word
-const GENDER_OVERRIDES = { pierre: "f", feu: "m", conseiller: "m", corde: "f" };
+const GENDER_OVERRIDES = { pierre: "f", feu: "m", conseiller: "m", corde: "f", cesse: "f" };
 
 // returns { gender: "m"|"f"|null, isAdjective: boolean, isVerb: boolean,
 // isNoun: boolean } for the cache. `isNoun` is true whenever Yandex lists a

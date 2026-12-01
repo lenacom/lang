@@ -796,6 +796,10 @@ function updateHelperSavedState() {
   } else {
     delete helper.dataset.saved;
   }
+  // the "Учить" and the "Удалить" buttons differ in width: the panel at the
+  // right edge of the screen must be pulled back in after the switch
+  const panel = byPrefixId("helper");
+  if (panel) keepOnScreen(panel);
 }
 
 function deleteSavedWordUnderHelper() {
@@ -1167,8 +1171,10 @@ function highlightGenderByDeterminers(text) {
     if (!gender || words.length === 0) {
       result += escHtml(tokens.slice(i, end + 1).join(""));
     } else {
-      result += `${escHtml(found.prefix)}<span class="${gender}">${escHtml(
-        tokens.slice(i, end + 1).join("").slice(found.prefix.length),
+      // the determiner itself stays plain (the chapter pages colour only the
+      // noun, never the article): determiner, the space after it, then the span
+      result += `${escHtml(tokens[i])}${escHtml(tokens[i + 1])}<span class="${gender}">${escHtml(
+        tokens.slice(i + 2, end + 1).join(""),
       )}</span>`;
     }
     i = end + 1;
@@ -1674,9 +1680,12 @@ const HELPER_EDGE_GAP = 5;
 
 function keepOnScreen(pnl) {
   const { clientWidth: screenWidth } = document.documentElement;
-  const overflow = pnl.getBoundingClientRect().right + HELPER_EDGE_GAP - screenWidth;
+  const rect = pnl.getBoundingClientRect();
+  const overflow = rect.right + HELPER_EDGE_GAP - screenWidth;
   if (overflow > 0) {
-    pnl.style.left = `${parseFloat(pnl.style.left) - overflow}px`;
+    // never past the left edge either (the panel is never wider than the screen)
+    const shift = Math.min(overflow, Math.max(rect.left - HELPER_EDGE_GAP, 0));
+    pnl.style.left = `${parseFloat(pnl.style.left) - shift}px`;
   }
 }
 

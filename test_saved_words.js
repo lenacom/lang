@@ -174,34 +174,36 @@ vm.runInContext(
 const paint = fn("highlightGender");
 check("gender: a whole phrase, each noun phrase on its own",
   paint("une bonne action à mon égard"),
-  '<span class="f">une bonne action</span> à <span class="m">mon égard</span>');
-check("gender: article and noun", paint("le chat"), '<span class="m">le chat</span>');
-check("gender: feminine", paint("la maison"), '<span class="f">la maison</span>');
+  'une <span class="f">bonne action</span> à mon <span class="m">égard</span>');
+check("gender: article and noun", paint("le chat"), 'le <span class="m">chat</span>');
+check("gender: feminine", paint("la maison"), 'la <span class="f">maison</span>');
+check("gender: the article is never coloured, like on the chapter pages",
+  paint("coucher _du soleil_"), 'coucher _du <span class="m">soleil</span>_');
 check("gender: adjectives in between",
-  paint("un très bon ami"), '<span class="m">un très bon ami</span>');
+  paint("un très bon ami"), 'un <span class="m">très bon ami</span>');
 check("gender: a phrase of two nouns",
   paint("le chat de la voisine"),
-  '<span class="m">le chat</span> de <span class="f">la voisine</span>');
+  'le <span class="m">chat</span> de la <span class="f">voisine</span>');
 check("gender: an elided \"d'une\"",
   paint("avoir peur d'une bonne idée"),
-  'avoir peur d\'<span class="f">une bonne idée</span>');
+  'avoir peur d\'une <span class="f">bonne idée</span>');
 check("gender: stops before a comma",
   paint("un chat, une chatte"),
-  '<span class="m">un chat</span>, <span class="f">une chatte</span>');
+  'un <span class="m">chat</span>, une <span class="f">chatte</span>');
 check("gender: stops before a pronoun or a verb form of être",
-  paint("la porte est ouverte"), '<span class="f">la porte</span> est ouverte');
+  paint("la porte est ouverte"), 'la <span class="f">porte</span> est ouverte');
 check("gender: mon + a feminine noun with a vowel",
-  paint("mon idée"), '<span class="f">mon idée</span>');
+  paint("mon idée"), 'mon <span class="f">idée</span>');
 check("gender: mon + a masculine noun with a vowel",
-  paint("mon égard"), '<span class="m">mon égard</span>');
+  paint("mon égard"), 'mon <span class="m">égard</span>');
 check("gender: mon + an unknown noun with a vowel is left alone",
   paint("mon inconnu"), "mon inconnu");
-check("gender: ma + a consonant", paint("ma sœur"), '<span class="f">ma sœur</span>');
+check("gender: ma + a consonant", paint("ma sœur"), 'ma <span class="f">sœur</span>');
 check("gender: a lone determiner colours nothing", paint("à la"), "à la");
 check("gender: no determiner", paint("faire attention"), "faire attention");
 check("gender: the marker of the dictionary is as before",
   paint("chat m"), '<span class="m">chat m</span>');
-check("gender: html is escaped", paint("le chat<b>"), '<span class="m">le chat</span>&lt;b&gt;');
+check("gender: html is escaped", paint("le chat<b>"), 'le <span class="m">chat</span>&lt;b&gt;');
 
 // the gender the chapter itself showed when the word was saved wins over a guess
 const genders = { n: 28, r: [[10, 16, "f"], [23, 28, "m"]] };
@@ -209,7 +211,7 @@ check("gender: ranges saved from the chapter",
   paint("une bonne action à mon égard", genders),
   'une bonne <span class="f">action</span> à mon <span class="m">égard</span>');
 check("gender: ranges that do not fit the (corrected) word are ignored",
-  paint("une bonne action", genders), '<span class="f">une bonne action</span>');
+  paint("une bonne action", genders), 'une <span class="f">bonne action</span>');
 check("gender: the dictionary marker still comes first",
   paint("chat m", { n: 6, r: [[0, 4, "f"]] }), '<span class="m">chat m</span>');
 check("gender: ranges are escaped", paint("a<b", { n: 3, r: [[0, 1, "m"]] }),

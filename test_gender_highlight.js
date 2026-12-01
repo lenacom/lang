@@ -141,6 +141,28 @@ const CASES = [
   ["au long cours", `au long ${m("cours")}`, "long is practically always an adjective: the noun is cours (her report, 2026-11-26)"],
   ["une longue histoire", `une longue ${f("histoire")}`, "same, feminine"],
   ["de longs voyages", `de longs ${m("voyages")}`, "same, plural"],
+
+  // after "sans" only an infinitive can be a verb; Yandex lists only the verb "cesser" for "cesse", so its gender is a manual override
+  ["sans cesse", `sans ${f("cesse")}`, "sans + a non-infinitive: the noun (cesse is feminine, GENDER_OVERRIDES)"],
+  ["je prie sans cesse.", `je prie sans ${f("cesse")}.`, "same, inside a sentence"],
+  ["il ne cesse de parler", "il ne cesse de parler", "cesse as a verb, no article/preposition in front, stays plain"],
+
+  // after a form of avoir: only the first word, only an unambiguous noun
+  ["a soif", `a ${f("soif")}`, "avoir + a bare noun"],
+  ["il a soif", `il a ${f("soif")}`, "same, with a subject"],
+  ["j’ai faim", `j’ai ${f("faim")}`, "elided j’ai"],
+  ["tu as peur", `tu as ${f("peur")}`, "as"],
+  ["ils ont peur", `ils ont ${f("peur")}`, "ont"],
+  ["nous avons raison", `nous avons ${f("raison")}`, "avons"],
+  ["vous avez besoin", `vous avez ${m("besoin")}`, "avez"],
+  ["il a chaud", "il a chaud", "chaud is also an adjective: ambiguous, left alone"],
+  ["il a été", "il a été", "été is also a verb form: left alone"],
+  ["il a fait", "il a fait", "fait is also a verb form: left alone"],
+  ["il a un chat", `il a un ${m("chat")}`, "an article after avoir is handled by the article itself"],
+  ["il y a un homme", `il y a un ${m("homme")}`, "il y a + article"],
+  ["A midi", "A midi", "a capital A is the preposition (à), not avoir"],
+  ["je n’ai personne", "je n’ai personne", "negated clause: personne is a pronoun there"],
+  ["il n’y a personne", "il n’y a personne", "same"],
 ];
 
 const cache = loadGenderCache();
