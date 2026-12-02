@@ -492,6 +492,25 @@ function updateLearnSentence(id) {
   ]);
   el.innerHTML = html;
   el.style.display = html ? "block" : "none";
+  updateLearnWarning(id, word);
+}
+
+// the red note on top of the dialog when the word is already saved: it is still
+// allowed to be saved again, the note says where it already is
+function updateLearnWarning(id, word) {
+  const el = document.getElementById(`${id}_warning`);
+  if (!el) return;
+  const places = findWordToLearnLocations(word);
+  if (!places.length) {
+    el.style.display = "none";
+    el.textContent = "";
+    return;
+  }
+  const list = places
+    .map((p) => `${p.book}, ${p.chapter}${p.count > 1 ? ` (×${p.count})` : ""}`)
+    .join("; ");
+  el.textContent = `Слово уже добавлено: ${list}`;
+  el.style.display = "block";
 }
 
 function saveWordToLearnFromDialog(id) {
@@ -524,20 +543,9 @@ function saveWordToLearn(word, translation, sentence = "", form = "", genders = 
   if (!data[book][chapter]) {
     data[book][chapter] = [];
   }
-  // the same word saved earlier (anywhere) is replaced: the previous place is
-  // removed, the word goes to the current chapter
+  // the same word saved earlier is kept: it can be saved again (the dialog
+  // warns where it already is)
   const key = wordToLearnKey(word);
-  for (const [otherBook, chapters] of Object.entries(data)) {
-    for (const [otherChapter, entries] of Object.entries(chapters)) {
-      chapters[otherChapter] = entries.filter((entry) => entry[4] !== key);
-      if (chapters[otherChapter].length === 0 && otherChapter !== chapter) {
-        delete chapters[otherChapter];
-      }
-    }
-    if (Object.keys(chapters).length === 0 && otherBook !== book) {
-      delete data[otherBook];
-    }
-  }
   // [word, translation, repeat, id, key, sentence, form as in the text, genders
   // the chapter showed in the words ({ n, r }, only when there were any)]
   const entry = [word, translation, false, generateWordToLearnId(), key, sentence, form];
@@ -553,17 +561,19 @@ function getLearnedEntry(book, chapter, id) {
   return (data[book]?.[chapter] ?? []).find((entry) => entry[3] === id);
 }
 
-function findWordToLearnLocation(word) {
+// every place the word is saved in: [{ book, chapter, count }]
+function findWordToLearnLocations(word) {
   const key = wordToLearnKey(word);
+  const found = [];
+  if (!key) return found;
   const data = getWordsToLearn();
   for (const [book, chapters] of Object.entries(data)) {
     for (const [chapter, entries] of Object.entries(chapters)) {
-      if (entries.some((entry) => entry[4] === key)) {
-        return { book, chapter };
-      }
+      const count = entries.filter((entry) => entry[4] === key).length;
+      if (count) found.push({ book, chapter, count });
     }
   }
-  return null;
+  return found;
 }
 
 function escJs(text) {
@@ -818,7 +828,66 @@ function deleteSavedWordUnderHelper() {
   refreshSavedWordHighlights();
 }
 
+// the translation of an underlined word shows in a small tip while the mouse is
+// over it. The underline is a CSS highlight (no element to listen to), so the
+// place under the mouse is found from the rectangles of the ranges.
+function savedPlaceAtPoint(x, y) {
+  for (const place of savedWordPlaces) {
+    for (const r of place.range.getClientRects()) {
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        return place;
+      }
+    }
+  }
+  return null;
+}
+
+function savedTranslationById(id) {
+  const book = document.querySelector(".title")?.textContent ?? "";
+  const chapter = document.querySelector(".chapter")?.textContent ?? "";
+  return (getWordsToLearn()[book]?.[chapter] ?? []).find((e) => e[3] === id)?.[1] ?? "";
+}
+
+let savedTipFrame = 0;
+function onSavedWordMouseMove(event) {
+  if (savedTipFrame || savedWordPlaces.length === 0) {
+    if (savedWordPlaces.length === 0) hideSavedWordTip();
+    return;
+  }
+  const { clientX: x, clientY: y } = event;
+  savedTipFrame = requestAnimationFrame(() => {
+    savedTipFrame = 0;
+    const place = savedPlaceAtPoint(x, y);
+    const text = place ? savedTranslationById(place.id) : "";
+    if (!text) return hideSavedWordTip();
+    let tip = document.getElementById(prefix("savedTip"));
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = prefix("savedTip");
+      tip.style.cssText =
+        "position: fixed; z-index: 10000; max-width: 20rem; padding: 0.25rem 0.5rem; border-radius: 4px; background: #333; color: #fff; font-size: 0.9rem; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,0.3);";
+      document.body.appendChild(tip);
+    }
+    tip.textContent = text;
+    tip.style.display = "block";
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const rect = place.range.getClientRects()[0];
+    const left = Math.min(Math.max(x - w / 2, 5), window.innerWidth - w - 5);
+    const above = (rect?.top ?? y) - h - 6;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${above >= 5 ? above : (rect?.bottom ?? y) + 6}px`;
+  });
+}
+
+function hideSavedWordTip() {
+  const tip = document.getElementById(prefix("savedTip"));
+  if (tip) tip.style.display = "none";
+}
+
 function initSavedWordsUI() {
+  document.addEventListener("mousemove", onSavedWordMouseMove);
+  document.addEventListener("scroll", hideSavedWordTip, true);
   document.head.insertAdjacentHTML(
     "beforeend",
     `<style>
@@ -1389,14 +1458,8 @@ function learnDialogHTML(id, item) {
           .join("");
 
   return `<dialog id="${id}" style="${DIALOG_BOX_STYLE}">
-      <div id="${id}_warning" style="display: none; flex-direction: column; gap: 0.5rem; width: ${panelContentWidth(20)};">
-        <div id="${id}_warning_text"></div>
-        <div style="display: flex; flex-direction: row; justify-content: flex-end; gap: 0.5rem;">
-          <button style="margin: 0;" onClick="document.getElementById('${id}_warning').style.display = 'none'; document.getElementById('${id}_form').style.display = 'flex';">Да</button>
-          <button style="margin: 0;" onClick="document.getElementById('${id}').close();">Нет</button>
-        </div>
-      </div>
       <div id="${id}_form" style="display: flex; flex-direction: column; gap: 0.5rem; width: ${panelContentWidth(20)};">
+        <div id="${id}_warning" style="display: none; color: red;"></div>
         <input type="text" id="${id}_part1" placeholder="Слова" value="${wordValue}" style="${inputStyle}" oninput="updateLearnSentence('${id}')">
         <div id="${id}_sentence" data-sentence="${escHtml(currentHelperSentence)}" data-form="${escHtml(currentHelperForm)}" data-genders="${escHtml(currentHelperGenders ? JSON.stringify(currentHelperGenders) : "")}" style="display: none; font-style: italic;"></div>
         <input type="text" id="${id}_part2" placeholder="Перевод" value="${translationValue}" style="${inputStyle}"
@@ -1442,16 +1505,7 @@ function getTranslationHTML(data) {
       }
       result.push(
         `<button class="${prefix("learnBtn")}" style="margin: 0; padding: 0 0.5rem; height: 2rem; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;"
-          onClick="const existing = findWordToLearnLocation('${escJs(text)}');
-          if (existing) {
-            document.getElementById('${learnId}_warning_text').textContent = 'Слово уже сохранено в книге ' + existing.book + ', глава ' + existing.chapter + '. Добавить его сюда, удалив предыдущее?';
-            document.getElementById('${learnId}_warning').style.display = 'flex';
-            document.getElementById('${learnId}_form').style.display = 'none';
-          } else {
-            document.getElementById('${learnId}_warning').style.display = 'none';
-            document.getElementById('${learnId}_form').style.display = 'flex';
-          }
-          updateLearnSentence('${learnId}');
+          onClick="updateLearnSentence('${learnId}');
           document.getElementById('${learnId}').showModal();
           document.getElementById('${learnId}_part2').focus();">Учить</button>`,
       );

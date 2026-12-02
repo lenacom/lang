@@ -38,6 +38,28 @@ function check(name, actual, expected) {
   }
 }
 
+// ---- a word saved before: the dialog warns (in red) but lets it be added again ----
+{
+  const stored = {
+    "Книга А": { "Глава 1": [["chat", "кот", false, "1", "chat", "", ""], ["chat", "кошка", false, "2", "chat", "", ""]] },
+    "Книга Б": { "Глава 3": [["chat", "кот", false, "3", "chat", "", ""]] },
+  };
+  const box = { style: { display: "none" }, textContent: "" };
+  sandbox.getWordsToLearn = () => stored;
+  sandbox.document.getElementById = (id) => (id === "x_warning" ? box : null);
+  const find = fn("findWordToLearnLocations");
+  check("duplicates: all the places",
+    find("chat"),
+    [{ book: "Книга А", chapter: "Глава 1", count: 2 }, { book: "Книга Б", chapter: "Глава 3", count: 1 }]);
+  check("duplicates: not saved", find("chien"), []);
+  fn("updateLearnWarning")("x", "chat");
+  check("duplicates: the note",
+    [box.style.display, box.textContent],
+    ["block", "Слово уже добавлено: Книга А, Глава 1 (×2); Книга Б, Глава 3"]);
+  fn("updateLearnWarning")("x", "chien");
+  check("duplicates: the note goes away", [box.style.display, box.textContent], ["none", ""]);
+}
+
 // ---- the sentence of the dialog: the word underlined, not bold ----
 const underline = fn("sentenceWithUnderline");
 check("underline: the form as in the text",
