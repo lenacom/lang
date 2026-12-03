@@ -396,11 +396,76 @@ function findFormInSentence(sentence, forms) {
 
 // the sentence the word was saved from, with the word (or phrase) underlined;
 // "" when the word is not in it (then the sentence is not shown)
-function sentenceWithUnderline(sentence, forms) {
+// `genders` ([[start, end, "m"|"f"], ...] in the sentence) are the nouns the
+// chapter coloured in it: they are coloured here too, the underline over them
+function sentenceWithUnderline(sentence, forms, genders = null) {
   const found = findFormInSentence(sentence, forms);
   if (!found) return "";
   const end = found.index + found.length;
-  return `${escHtml(sentence.slice(0, found.index))}<u>${escHtml(sentence.slice(found.index, end))}</u>${escHtml(sentence.slice(end))}`;
+  const ranges = (genders ?? []).filter(
+    ([from, to]) => from >= 0 && to <= sentence.length && from < to,
+  );
+  if (ranges.length === 0) {
+    return `${escHtml(sentence.slice(0, found.index))}<u>${escHtml(sentence.slice(found.index, end))}</u>${escHtml(sentence.slice(end))}`;
+  }
+  // cut at every border, each piece wrapped in what it lies in
+  const points = [...new Set([0, sentence.length, found.index, end, ...ranges.flat().filter((it) => typeof it === "number")])].sort((a, b) => a - b);
+  let html = "";
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [from, to] = [points[i], points[i + 1]];
+    let piece = escHtml(sentence.slice(from, to));
+    const range = ranges.find(([a, b]) => a <= from && to <= b);
+    if (range) piece = `<span class="${range[2]}">${piece}</span>`;
+    if (found.index <= from && to <= end) piece = `<u>${piece}</u>`;
+    html += piece;
+  }
+  return html;
+}
+
+// where the sentence of `sentenceAroundSelection` lies in the text of its block
+function sentenceRawRange(full, start, end) {
+  // sentence ends: . ! ? … (with closing quotes) followed by a space
+  const enders = /[.!?…]+["»”’)]*\s/g;
+  let sentenceStart = 0;
+  let sentenceEnd = full.length;
+  let m;
+  while ((m = enders.exec(full)) !== null) {
+    const after = m.index + m[0].length;
+    if (after <= start) sentenceStart = after;
+    else if (m.index + m[0].trimEnd().length >= end) {
+      sentenceEnd = m.index + m[0].trimEnd().length;
+      break;
+    }
+  }
+  return { sentenceStart, sentenceEnd };
+}
+
+// the nouns the chapter coloured in the sentence (see sentenceAroundSelection),
+// as ranges in that sentence: [[start, end, "m"|"f"], ...]. The sentence is
+// whitespace-normalised and maybe cropped, so the coloured words are found in
+// it one after another instead of by their offsets in the block
+function sentenceGenderRanges(selection, sentence) {
+  const inBlock = selectionInBlock(selection);
+  if (!inBlock || !sentence) return [];
+  const { block, start, end } = inBlock;
+  const { sentenceStart, sentenceEnd } = sentenceRawRange(block.textContent, start, end);
+  const ranges = [];
+  let cursor = 0;
+  for (const span of block.querySelectorAll("span.m, span.f")) {
+    const before = document.createRange();
+    before.setStart(block, 0);
+    before.setEnd(span, 0);
+    const offset = before.toString().length;
+    const raw = span.textContent;
+    if (offset < sentenceStart || offset + raw.length > sentenceEnd) continue;
+    const text = raw.replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const index = sentence.indexOf(text, cursor);
+    if (index === -1) continue;
+    ranges.push([index, index + text.length, span.classList.contains("m") ? "m" : "f"]);
+    cursor = index + text.length;
+  }
+  return ranges;
 }
 
 // the block of text the selection starts in and where the selection lies in
@@ -428,19 +493,7 @@ function sentenceAroundSelection(selection) {
   if (!inBlock) return "";
   const { block, start, end } = inBlock;
   const full = block.textContent;
-  // sentence ends: . ! ? … (with closing quotes) followed by a space
-  const enders = /[.!?…]+["»”’)]*\s/g;
-  let sentenceStart = 0;
-  let sentenceEnd = full.length;
-  let m;
-  while ((m = enders.exec(full)) !== null) {
-    const after = m.index + m[0].length;
-    if (after <= start) sentenceStart = after;
-    else if (m.index + m[0].trimEnd().length >= end) {
-      sentenceEnd = m.index + m[0].trimEnd().length;
-      break;
-    }
-  }
+  const { sentenceStart, sentenceEnd } = sentenceRawRange(full, start, end);
   const raw = full.slice(sentenceStart, sentenceEnd);
   const normalized = raw.replace(/\s+/g, " ");
   const leading = normalized.length - normalized.trimStart().length;
@@ -478,6 +531,17 @@ let currentHelperSentence = "";
 let currentHelperForm = "";
 // { text, n, r }: the selected words and the gender the chapter shows in them
 let currentHelperGenders = null;
+// the nouns the chapter coloured in the sentence: [[start, end, "m"|"f"], ...]
+let currentHelperSentenceGenders = [];
+
+function parseSentenceGenders(text) {
+  try {
+    const parsed = text ? JSON.parse(text) : null;
+    return Array.isArray(parsed) ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
 
 // shows (or hides) the sentence, the word underlined, in the "Учить" dialog;
 // called when the dialog
@@ -489,7 +553,7 @@ function updateLearnSentence(id) {
   const html = sentenceWithUnderline(el.dataset.sentence, [
     wordToLearnKey(word),
     el.dataset.form,
-  ]);
+  ], parseSentenceGenders(el.dataset.sentenceGenders));
   el.innerHTML = html;
   el.style.display = html ? "block" : "none";
   updateLearnWarning(id, word);
@@ -529,11 +593,12 @@ function saveWordToLearnFromDialog(id) {
   } catch (e) {
     genders = null;
   }
-  saveWordToLearn(word.trim(), translation, shown ? el.dataset.sentence : "", shown ? el.dataset.form : "", genders);
+  const sentenceGenders = shown ? parseSentenceGenders(el.dataset.sentenceGenders) : null;
+  saveWordToLearn(word.trim(), translation, shown ? el.dataset.sentence : "", shown ? el.dataset.form : "", genders, sentenceGenders);
   document.getElementById(id).close();
 }
 
-function saveWordToLearn(word, translation, sentence = "", form = "", genders = null) {
+function saveWordToLearn(word, translation, sentence = "", form = "", genders = null, sentenceGenders = null) {
   const book = document.querySelector(".title")?.textContent ?? "";
   const chapter = document.querySelector(".chapter")?.textContent ?? "";
   const data = getWordsToLearn();
@@ -549,7 +614,10 @@ function saveWordToLearn(word, translation, sentence = "", form = "", genders = 
   // [word, translation, repeat, id, key, sentence, form as in the text, genders
   // the chapter showed in the words ({ n, r }, only when there were any)]
   const entry = [word, translation, false, generateWordToLearnId(), key, sentence, form];
-  if (genders) entry.push(genders);
+  // the nouns coloured in the sentence go after the genders of the word
+  // (null there when the word has none)
+  if (genders || sentenceGenders?.length) entry.push(genders);
+  if (sentenceGenders?.length) entry.push(sentenceGenders);
   data[book][chapter].push(entry);
   setWordsToLearn(data);
   refreshWordsToLearnLink();
@@ -865,7 +933,7 @@ function onSavedWordMouseMove(event) {
       tip = document.createElement("div");
       tip.id = prefix("savedTip");
       tip.style.cssText =
-        "position: fixed; z-index: 10000; max-width: 20rem; padding: 0.25rem 0.5rem; border-radius: 4px; background: #333; color: #fff; font-size: 0.9rem; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,0.3);";
+        "position: fixed; z-index: 10000; max-width: 20rem; padding: 0.31rem 0.63rem; box-sizing: border-box; border-radius: 0.31rem; background-color: black; color: #fff8dc; border: 1px solid #fff8dc; pointer-events: none;";
       document.body.appendChild(tip);
     }
     tip.textContent = text;
@@ -1330,10 +1398,10 @@ function renderWordsToLearnStudy() {
 
   const { book, chapterFilter, currentRef, revealed } = learnedSession;
   const entry = getLearnedEntry(book, currentRef.chapter, currentRef.id);
-  const [word, translation, repeatOften, , key, sentence, form, genders] = entry;
+  const [word, translation, repeatOften, , key, sentence, form, genders, sentenceGenders] = entry;
   // the sentence would give away the word in "перевод - слово", so it appears
   // together with the word
-  const sentenceHTML = sentenceWithUnderline(sentence, [key, form]);
+  const sentenceHTML = sentenceWithUnderline(sentence, [key, form], sentenceGenders);
   const remaining = collectWordsToLearnSessionRefs().length;
   const conjugation = findInfinitiveTenses(stripAnnotations(word).trim());
   const transcriptionMatch = word.match(/\s*\[[^\]]*\]\s*$/);
@@ -1461,9 +1529,10 @@ function learnDialogHTML(id, item) {
       <div id="${id}_form" style="display: flex; flex-direction: column; gap: 0.5rem; width: ${panelContentWidth(20)};">
         <div id="${id}_warning" style="display: none; color: red;"></div>
         <input type="text" id="${id}_part1" placeholder="Слова" value="${wordValue}" style="${inputStyle}" oninput="updateLearnSentence('${id}')">
-        <div id="${id}_sentence" data-sentence="${escHtml(currentHelperSentence)}" data-form="${escHtml(currentHelperForm)}" data-genders="${escHtml(currentHelperGenders ? JSON.stringify(currentHelperGenders) : "")}" style="display: none; font-style: italic;"></div>
+        <div id="${id}_sentence" data-sentence="${escHtml(currentHelperSentence)}" data-form="${escHtml(currentHelperForm)}" data-genders="${escHtml(currentHelperGenders ? JSON.stringify(currentHelperGenders) : "")}" data-sentence-genders="${escHtml(currentHelperSentenceGenders.length ? JSON.stringify(currentHelperSentenceGenders) : "")}" style="display: none; font-style: italic;"></div>
         <input type="text" id="${id}_part2" placeholder="Перевод" value="${translationValue}" style="${inputStyle}"
-          oninput="document.getElementById('${id}_save').disabled = !this.value.trim();">
+          oninput="document.getElementById('${id}_save').disabled = !this.value.trim();"
+          onkeydown="if (event.key === 'Enter' && !event.isComposing && this.value.trim()) { event.preventDefault(); saveWordToLearnFromDialog('${id}'); }">
         <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 0.5rem;">${links}</div>
         <div style="display: flex; flex-direction: row; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem;">
           <button id="${id}_save" style="margin: 0;" ${translationValue.trim() ? "" : "disabled"}
@@ -1558,6 +1627,7 @@ function translationSpeakBtnHTML(translation) {
 // ready, so taps made during the wait do not pile up.
 let warmingUp = false;
 let waitingSpeech = null;
+let englishWarmedUp = false;
 // if the engine never reports the end of the silent utterance
 const WARM_UP_LIMIT_MS = 120000;
 
@@ -1588,20 +1658,48 @@ function speak(text, lang = "fr-FR") {
   started = true;
   if (warmUp) {
     warmingUp = true;
+    // The voice of each language is loaded separately: after the French one
+    // is awake the English one still has to be (a phone waits a long time for
+    // the first word of the other language). It is said silently right after
+    // the French one, so the words waiting do not start before it is ready.
     const done = () => {
       if (!warmingUp) return;
-      warmingUp = false;
-      if (waitingSpeech !== null) {
-        const next = waitingSpeech;
-        waitingSpeech = null;
-        speak(next.text, next.lang);
+      if (englishVoice && !englishWarmedUp) {
+        warmUpEnglishVoice();
+        return;
       }
+      finishWarmUp();
     };
     utterance.onend = done;
     utterance.onerror = done;
-    setTimeout(done, WARM_UP_LIMIT_MS);
+    setTimeout(finishWarmUp, WARM_UP_LIMIT_MS);
   }
   synth.speak(utterance);
+}
+
+// the warm-up is over: the word asked for meanwhile (the latest one) is said
+function finishWarmUp() {
+  if (!warmingUp) return;
+  warmingUp = false;
+  if (waitingSpeech !== null) {
+    const next = waitingSpeech;
+    waitingSpeech = null;
+    speak(next.text, next.lang);
+  }
+}
+
+// the silent utterance that wakes the English voice up (warmingUp is already
+// set by the caller); the warm-up is over when it ends
+function warmUpEnglishVoice() {
+  englishWarmedUp = true;
+  const silent = new SpeechSynthesisUtterance("a");
+  silent.lang = "en-US";
+  silent.rate = 0.8;
+  silent.volume = 0;
+  silent.voice = englishVoice;
+  silent.onend = finishWarmUp;
+  silent.onerror = finishWarmUp;
+  window.speechSynthesis.speak(silent);
 }
 
 // the voice for `lang` among `voices`: a voice of the device is preferred - a
@@ -1622,6 +1720,21 @@ function loadVoices() {
     pickVoice(voices, "en-US") ??
     pickVoice(voices, "en-GB") ??
     voices.find((it) => /^en[-_]/i.test(it.lang));
+  // Chrome on a phone often brings the list of voices only after the first
+  // touch has been warmed up with the French one: the English voice is woken
+  // up now, if nothing is being said
+  const synth = window.speechSynthesis;
+  if (
+    started &&
+    !warmingUp &&
+    englishVoice &&
+    !englishWarmedUp &&
+    !synth.speaking &&
+    !synth.pending
+  ) {
+    warmingUp = true;
+    warmUpEnglishVoice();
+  }
 }
 
 // asking for the list at once makes the browser start loading the voices
@@ -1734,11 +1847,16 @@ const HELPER_EDGE_GAP = 5;
 
 function keepOnScreen(pnl) {
   const { clientWidth: screenWidth } = document.documentElement;
-  const rect = pnl.getBoundingClientRect();
-  const overflow = rect.right + HELPER_EDGE_GAP - screenWidth;
-  if (overflow > 0) {
+  // The panel's width is shrink-to-fit: it depends on how much room there is to
+  // the right of its left edge. Moving it left gives it more room, so it can
+  // grow again and stick out again - the measuring is repeated after every
+  // move until it fits (or reaches the left edge), as renderHelper does
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const rect = pnl.getBoundingClientRect();
+    const overflow = rect.right + HELPER_EDGE_GAP - screenWidth;
     // never past the left edge either (the panel is never wider than the screen)
     const shift = Math.min(overflow, Math.max(rect.left - HELPER_EDGE_GAP, 0));
+    if (!(overflow > 0) || !(shift > 0)) break;
     pnl.style.left = `${parseFloat(pnl.style.left) - shift}px`;
   }
 }
@@ -1854,12 +1972,14 @@ async function showHelper(selection) {
     helper.innerHTML = ""; // TODO
     currentHelperAt = null;
     currentHelperGenders = null;
+    currentHelperSentenceGenders = [];
     updateHelperSavedState();
     return;
   }
 
   helper.setAttribute("text", text);
   currentHelperSentence = sentenceAroundSelection(selection);
+  currentHelperSentenceGenders = sentenceGenderRanges(selection, currentHelperSentence);
   currentHelperForm = text;
   const chapterGenders = genderRangesOfSelection(selection, selected);
   currentHelperGenders = chapterGenders ? { text: selected, ...chapterGenders } : null;

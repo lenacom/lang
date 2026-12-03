@@ -80,6 +80,21 @@ check("underline: html in the sentence is escaped",
   underline("a < b et chat", ["chat"]), "a &lt; b et <u>chat</u>");
 check("underline: nothing without a sentence", underline("", ["chat"]), "");
 
+// the nouns the chapter coloured in the sentence are coloured in it too
+check("sentence nouns: coloured, the word underlined",
+  underline("Le chat mange la souris.", ["mange"], [[3, 7, "m"], [17, 23, "f"]]),
+  'Le <span class="m">chat</span> <u>mange</u> la <span class="f">souris</span>.');
+check("sentence nouns: the underlined word is a coloured noun",
+  underline("Le chat dort.", ["chat"], [[3, 7, "m"]]),
+  'Le <u><span class="m">chat</span></u> dort.');
+check("sentence nouns: a phrase over a noun",
+  underline("Il a une bonne action.", ["une bonne action"], [[9, 21, "f"]]),
+  'Il a <u>une </u><u><span class="f">bonne action</span></u>.');
+check("sentence nouns: none given is as before",
+  underline("Le chat dort.", ["chat"], null), "Le <u>chat</u> dort.");
+check("sentence nouns: ranges outside the sentence are ignored",
+  underline("Le chat dort.", ["chat"], [[40, 50, "m"]]), "Le <u>chat</u> dort.");
+
 // ---- where the saved word stands in the text of a block ----
 const locate = fn("locateSavedForm");
 const text1 = "Il disait : « Elle parlait trop. » Puis il partit.";
@@ -334,6 +349,41 @@ check("speech: nothing is playing, so no cancel", w.synth.cancelled, 0);
 w.synth.speaking = true;
 w.speak("deux");
 check("speech: a phrase still playing is cancelled", w.synth.cancelled, 1);
+
+// with an English voice on the device it is woken up too (silently), after the
+// French one, and only then the waiting word is said
+w = speechWorld();
+w.synth.getVoices = () => [{ lang: "fr-FR", localService: true }, { lang: "en_US", localService: true }];
+vm.runInContext("loadVoices()", w.world);
+w.touch();
+w.speak("bonjour");
+w.spoken[0].onend();
+check("speech: the English voice is woken up after the French one",
+  w.spoken.slice(1).map((u) => [u.text, u.lang, u.volume]), [["a", "en-US", 0]]);
+w.spoken[1].onend();
+check("speech: then the waiting word is said aloud",
+  w.spoken.slice(2).map((u) => [u.text, u.volume]), [["bonjour", 1]]);
+w.speak("un");
+vm.runInContext(`speak("house", "en-US")`, w.world);
+check("speech: the English voice is woken up once",
+  w.spoken.filter((u) => u.volume === 0).length, 2);
+
+// the voices arrive only after the first (French) warm-up has ended: the English
+// voice is woken up when they do
+w = speechWorld();
+w.touch();
+w.spoken[0].onend();
+w.synth.getVoices = () => [{ lang: "fr-FR", localService: true }, { lang: "en-US", localService: true }];
+vm.runInContext("loadVoices()", w.world);
+check("speech: late voices - the English one is woken up then",
+  w.spoken.slice(1).map((u) => [u.text, u.lang, u.volume]), [["a", "en-US", 0]]);
+w.speak("bonjour");
+check("speech: ... a word asked for meanwhile waits", w.spoken.length, 2);
+w.spoken[1].onend();
+check("speech: ... and is said when it is over",
+  w.spoken.slice(2).map((u) => [u.text, u.volume]), [["bonjour", 1]]);
+vm.runInContext("loadVoices()", w.world);
+check("speech: late voices - no second wake-up", w.spoken.length, 3);
 
 console.log(failed ? `\n${failed} test(s) FAILED` : "all saved-words tests passed");
 process.exit(failed ? 1 : 0);
