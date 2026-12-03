@@ -1489,7 +1489,7 @@ Détourne de moi tes coups !
 Je succombe sous les attaques de ta main.
 Tu châties l’homme en le punissant de son iniquité,
 tu détruis comme la teigne ce qu’il a de plus cher.
-Oui, tout homme est un souffle.:Pause
+Oui, tout homme est un souffle. :Pause
 Écoute ma prière, Éternel, et prête l’oreille à mes cris !
 Ne sois pas insensible à mes larmes !
 Car je suis un étranger chez toi,
@@ -1661,7 +1661,7 @@ ce n’est pas mon épée qui me sauvera ;
 Mais c’est toi qui nous délivres de nos ennemis,
 et qui confonds ceux qui nous haïssent.
 Nous nous glorifions en Dieu chaque jour,
-et nous célébrerons à jamais ton nom.:Pause
+et nous célébrerons à jamais ton nom. :Pause
 Cependant tu nous repousses, tu nous couvres de honte,
 tu ne sors plus avec nos armées ;
 Tu nous fais reculer devant l’ennemi,
