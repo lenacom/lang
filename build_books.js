@@ -137,10 +137,52 @@ function detectCapsTitles(lines) {
   return new Set(found.map((i) => lines[i].replace(NOTE_MARK_RE, "").trim()));
 }
 
-async function buildChapters(lang, book, text, metadata, genderCache) {
+// A book says how it is divided by its own text: a line made only of a word and
+// a number ("Chapitre 1", "Psaume 1") that counts 1, 2, 3... down the book is a
+// chapter heading, and that word is the name of a chapter in this book. The
+// first number must be 1 and at least MIN_NUMBERED_HEADINGS must follow one
+// another, so a stray "Page 3" or "Livre 2" never makes a book "numbered".
+// The headings after a gap in the numbering are still headings once the word
+// is known. Returns the word, or null when the book has no such headings.
+const MIN_NUMBERED_HEADINGS = 2;
+const NUMBERED_HEADING_RE = /^(\p{L}[\p{L}'’-]*) (\d+)$/u;
+
+function detectChapterWord(lines) {
+  const numbers = new Map();
+  for (const line of lines) {
+    const m = line.trim().match(NUMBERED_HEADING_RE);
+    if (!m) continue;
+    if (!numbers.has(m[1])) numbers.set(m[1], []);
+    numbers.get(m[1]).push(Number(m[2]));
+  }
+  let best = null;
+  let bestRun = 0;
+  for (const [word, list] of numbers) {
+    let run = 0;
+    while (run < list.length && list[run] === run + 1) run++;
+    if (run >= MIN_NUMBERED_HEADINGS && run > bestRun) {
+      best = word;
+      bestRun = run;
+    }
+  }
+  return best;
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Returns the HTML of every chapter and the word that names a chapter in this
+// book ("Chapitre", "Psaume"...).
+async function buildChapters(lang, text, genderCache) {
   let lines = text.split(/\r?\n/);
-  const capsTitles = metadata.singleFile ? detectCapsTitles(lines) : new Set();
-  if (metadata.singleFile) {
+  const numberedWord = detectChapterWord(lines);
+  // a book without numbered headings is a text copied from a printed edition:
+  // it has to be cleaned up and divided by its own titles (or into pieces)
+  const isPlainText = numberedWord === null;
+  const chapterWord = numberedWord ?? SINGLE_FILE_CHAPTER;
+  const capsTitles = isPlainText ? detectCapsTitles(lines) : new Set();
+  if (isPlainText) {
     lines = lines.map((line) => line.replace(NOTE_MARK_RE, ""));
   }
   // a chapter heading is the chapter word followed by ONLY its number (e.g.
@@ -148,21 +190,19 @@ async function buildChapters(lang, book, text, metadata, genderCache) {
   // superscription line when it happens to begin with the same word (e.g.
   // "Psaume de David. A l'occasion de sa fuite..."), wrongly splitting that
   // line into a new chapter and leaving the real chapter empty
-  const chapterHeadingRe = new RegExp(`^${metadata.chapter} [0-9]+$`);
-  // a line written entirely in capitals is also a heading (e.g. the tale
-  // titles of "conte"); it needs at least one letter, so "[p. 29]" or a bare
-  // number never counts
+  const chapterHeadingRe = new RegExp(`^${escapeRegExp(chapterWord)} [0-9]+$`);
+  // a line written entirely in capitals is also a heading; it needs at least
+  // one letter, so "[p. 29]" or a bare number never counts
   const isUpperCaseHeading = (line) =>
     /\p{L}/u.test(line) && line === line.toUpperCase();
-  // a single-file book has no metadata.json to say how it is organised, so
-  // an all-capitals line is a heading there only if detectCapsTitles found that
-  // such lines divide the whole book: an author's name on the first line must
-  // not become a chapter
+  // in a plain text an all-capitals line is a heading only if detectCapsTitles
+  // found that such lines divide the whole book: an author's name on the first
+  // line must not become a chapter
   const isTitle = (line) =>
-    metadata.singleFile
+    isPlainText
       ? capsTitles.has(line.trim())
       : isUpperCaseHeading(line.trim());
-  if (metadata.singleFile) {
+  if (isPlainText) {
     lines = reflowParagraphs(
       lines,
       (line) => chapterHeadingRe.test(line) || capsTitles.has(line),
@@ -187,7 +227,7 @@ async function buildChapters(lang, book, text, metadata, genderCache) {
       chapterLines[chapterLines.length - 1].push(line);
     }
   }
-  if (metadata.singleFile && chapterLines.length <= 1) {
+  if (isPlainText && chapterLines.length <= 1) {
     // no chapter headings were found: cut the text into pieces of a sensible size
     const all = lines.filter((line) => line.trim().length > 0);
     chapterLines.length = 0;
@@ -245,7 +285,7 @@ async function buildChapters(lang, book, text, metadata, genderCache) {
         .join(""),
     );
   }
-  return chapters;
+  return { chapters, chapterWord };
 }
 
 // the book code ends up in URLs, so it is made of plain lowercase latin letters
@@ -259,51 +299,40 @@ function codeFromFileName(name) {
     .replace(/^-+|-+$/g, "");
 }
 
-// books of a language: first the folders (metadata.json + <code>.txt), then
-// the bare .txt files lying right in the language folder
+// The title of a book is its file name without the extension. A number at the
+// start ("05 Psaumes.txt") only puts the book in its place in the list: it is
+// dropped from the title and from the code, so moving a book in the list never
+// changes its address.
+const SORT_PREFIX_RE = /^\d+[\s._)–—-]+(?=\S)/u;
+
+function titleFromFileName(file) {
+  const name = file.replace(/\.txt$/i, "").trim();
+  return name.replace(SORT_PREFIX_RE, "") || name;
+}
+
+// books of a language: the .txt files lying in the language folder, in the order
+// of their file names (numbers compared as numbers, so "2 ..." comes before
+// "10 ...")
 function listBooks(langSrcDir) {
-  const known = ["mf", "mk", "lk", "jn", "psaumes", "conte"];
-  const entries = fs.readdirSync(langSrcDir, { withFileTypes: true });
-  const dirs = entries
-    .filter(
-      (e) =>
-        e.isDirectory() &&
-        fs.existsSync(`${langSrcDir}/${e.name}/metadata.json`),
-    )
-    .map((e) => e.name)
-    .sort((a, b) => {
-      const ia = known.indexOf(a);
-      const ib = known.indexOf(b);
-      return (ia < 0 ? known.length : ia) - (ib < 0 ? known.length : ib);
-    });
-  const books = dirs.map((dir) => {
-    const bookDir = `${langSrcDir}/${dir}`;
-    const metadata = JSON.parse(fs.readFileSync(`${bookDir}/metadata.json`));
-    return {
-      code: dir,
-      metadata,
-      text: fs.readFileSync(`${bookDir}/${metadata.code}.txt`, "utf8"),
-    };
-  });
-  const taken = new Set(dirs);
-  const files = entries
+  const files = fs
+    .readdirSync(langSrcDir, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".txt"))
     .map((e) => e.name)
-    .sort();
-  for (const file of files) {
-    const name = file.replace(/\.txt$/i, "");
+    .sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
+  const taken = new Set();
+  return files.map((file) => {
+    const name = titleFromFileName(file);
     const code = codeFromFileName(name) || `book-${taken.size + 1}`;
     if (taken.has(code)) {
       throw new Error(`Book code "${code}" of "${file}" is already used`);
     }
     taken.add(code);
-    books.push({
+    return {
       code,
-      metadata: { name, chapter: SINGLE_FILE_CHAPTER, singleFile: true },
+      name,
       text: fs.readFileSync(`${langSrcDir}/${file}`, "utf8"),
-    });
-  }
-  return books;
+    };
+  });
 }
 
 async function main() {
@@ -319,13 +348,10 @@ async function main() {
     const langSrcDir = `${booksSrcDir}/${lang}`;
     const langDestDir = `${DEST}/${lang}`;
     fs.mkdirSync(langDestDir);
-    for (const { code: book, metadata, text } of listBooks(langSrcDir)) {
-
-      const chapters = await buildChapters(
+    for (const { code: book, name, text } of listBooks(langSrcDir)) {
+      const { chapters, chapterWord } = await buildChapters(
         lang,
-        book,
         text,
-        metadata,
         genderCache,
       );
 
@@ -342,21 +368,21 @@ async function main() {
           countChapters,
         );
         const body =
-          `<h1 class="title">${metadata.name}</h1><h2 class="chapter">${metadata.chapter} ${currentIndex}</h2>` +
+          `<h1 class="title">${name}</h1><h2 class="chapter">${chapterWord} ${currentIndex}</h2>` +
           chapterLinks(currentIndex, countChapters) +
           nextPrevious +
           chapter +
           nextPrevious;
         createFileContent(
           fileName,
-          `${metadata.name} ${currentIndex}`,
+          `${name} ${currentIndex}`,
           body,
           `${baseIndexPath}/${currentIndex}.html`,
           lang,
         );
       });
 
-      index += `<div><a href="${baseIndexPath}/1.html">${metadata.name}</a></div>`;
+      index += `<div><a href="${baseIndexPath}/1.html">${name}</a></div>`;
     }
   }
 
