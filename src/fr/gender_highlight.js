@@ -1,4 +1,5 @@
 const fs = require("fs");
+const path = require("path");
 
 const GENDER_ARTICLES = new Set([
   "un", "une", "le", "la", "du", "au", "son", "sa", "ce", "cet", "cette",
@@ -163,25 +164,107 @@ const PREPOSITION_TRIGGERS = new Set([
   "à", "de", "entre", "sans", "par", "sur", "avec", "en", "chaque", "pour",
   "quelque", "contre", "ni",
 ]);
-// a present form of avoir ("il a soif", "j’ai faim", "ils ont peur") is a
-// trigger of its own kind: only the FIRST word after it is checked, and only
-// when it is an unambiguous noun - a word that is also an adjective or a verb
-// form ("il a chaud", "il a fait", "il a été") is left alone, since the word
-// after "a" is far more often a participle or an adverb than a noun. Only the
-// lowercase spelling counts (a capital "A" opening a sentence is the
-// preposition "à"), and a negated clause is skipped ("je n’ai personne",
-// "il n’y a personne": the word is a pronoun there)
-const AVOIR_TOKEN_RE = /^(?:[Jj]['’])?(?:a|as|ai|avons|avez|ont)$/u;
+// the dictionary lists a noun like "crainte" as a verb too, only because it is
+// the feminine past participle of "craindre". Right behind an object pronoun
+// ("la", "le", "les") a participle can never stand (it comes after the
+// auxiliary: "je l’ai crainte"), so there the word is a noun. A participle
+// spelled like a finite form of a verb ("mise": miser, "eus": avoir) is no
+// such proof and is left out. Built from the conjugation tables of the irregular
+// verbs; the regular -er participles are the -é family (PAST_PARTICIPLE_ENDING_RE)
+const IRREGULAR_VERBS = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "irregular_verbs.json"), "utf8"),
+);
+// AGREEING_PARTICIPLE_ONLY_FORMS are the same without the bare masculine
+// participle ("craint", "fait"): "il a fait" is the verb, whereas "il a crainte"
+// is the noun - a participle takes an agreement ending only when its object
+// stands in front of the auxiliary ("la peur qu’il a crainte"), which is rare
+const { PARTICIPLE_ONLY_FORMS, AGREEING_PARTICIPLE_ONLY_FORMS } = (() => {
+  const participles = new Set();
+  const agreeing = new Set();
+  const finite = new Set();
+  for (const tenses of Object.values(IRREGULAR_VERBS)) {
+    for (const [tense, forms] of Object.entries(tenses)) {
+      for (const form of Array.isArray(forms) ? forms : [forms]) {
+        if (tense === "participe passé") {
+          participles.add(form);
+          for (const ending of ["e", "s", "es"]) {
+            participles.add(form + ending);
+            agreeing.add(form + ending);
+          }
+        } else if (tense !== "participe présent") {
+          finite.add(form);
+        }
+      }
+    }
+  }
+  const withoutFinite = (set) => new Set([...set].filter((form) => !finite.has(form)));
+  return {
+    PARTICIPLE_ONLY_FORMS: withoutFinite(participles),
+    AGREEING_PARTICIPLE_ONLY_FORMS: withoutFinite(agreeing),
+  };
+})();
+
+// a form of avoir ("il a soif", "j’ai faim", "ils ont peur", "n’ayez pas peur",
+// "elle aura honte", "sans avoir peur") is a trigger of its own kind: only the
+// FIRST word after it is checked, and only when it is an unambiguous noun - a
+// word that is also an adjective or a verb form ("il a chaud", "il a fait",
+// "il a été") is left alone, since the word after "a" is far more often a
+// participle or an adverb than a noun.
+const AVOIR_FORMS = new Set([
+  "ai", "as", "a", "avons", "avez", "ont",
+  "avais", "avait", "avions", "aviez", "avaient",
+  "eus", "eut", "eûmes", "eûtes", "eurent",
+  "aurai", "auras", "aura", "aurons", "aurez", "auront",
+  "aurais", "aurait", "aurions", "auriez", "auraient",
+  "aie", "aies", "ait", "ayons", "ayez", "aient",
+  "eusse", "eusses", "eût", "eussions", "eussiez", "eussent",
+  "avoir", "ayant", "eu", "eue", "eues",
+]);
+// a short form is also another word when written with a capital: a capital
+// "A" opening a sentence is the preposition "à", so only the lowercase
+// spelling counts
+const AVOIR_LOWERCASE_ONLY = new Set(["a", "as", "ai", "eu"]);
+// "j’ai" and "n’ai" carry the pronoun/negation fused to the verb ("n’ayez")
+const AVOIR_ELISION_RE = /^[jn]['’]/iu;
+const AVOIR_INVERSION_RE = /-(?:t-)?(?:je|tu|il|elle|on|nous|vous|ils|elles)$/iu;
+// the particle of a negation that follows avoir: "n’ayez PAS peur", "il n’a
+// JAMAIS honte", "je n’ai PLUS faim"
+const NEGATION_ADVERBS = new Set(["pas", "plus", "jamais", "point", "guère"]);
+
+// null when the token is not a form of avoir that can introduce a bare noun,
+// otherwise { negated } - in a negated clause the noun comes after the
+// negation particle ("n’a pas peur"); without one the word right after avoir
+// is a pronoun ("je n’ai personne", "il n’y a personne") and nothing counts
 function isAvoirTrigger(tokens, i) {
-  if (!AVOIR_TOKEN_RE.test(tokens[i])) return false;
+  const bare = tokens[i].replace(CLEAN_RE, "");
+  // "aurais-je crainte ?", "avez-vous peur ?", "a-t-il honte ?": the subject
+  // pronoun fused behind the verb
+  const form = bare.replace(AVOIR_ELISION_RE, "").replace(AVOIR_INVERSION_RE, "");
+  const lower = form.toLowerCase();
+  if (!AVOIR_FORMS.has(lower)) return null;
+  if (AVOIR_LOWERCASE_ONLY.has(lower) && form !== lower) return null;
+  let negated = /^n['’]/iu.test(bare);
+  // a negation that is already closed in front of avoir belongs to another
+  // verb ("tu ne dois PAS avoir peur"): avoir itself is not negated then
+  let particleSeen = false;
   let seen = 0;
   for (let k = i - 1; k >= 0 && seen < 3; k--) {
     if (/^\s+$/.test(tokens[k])) continue;
     seen++;
-    if (/^(?:ne|n['’]\p{L}*)$/iu.test(tokens[k].replace(/[^\p{L}'’]/gu, ""))) return false;
+    if (NEGATION_ADVERBS.has(cleanWord(tokens[k]))) particleSeen = true;
+    if (/^(?:ne|n['’]\p{L}*)$/iu.test(tokens[k].replace(/[^\p{L}'’]/gu, ""))) {
+      if (!particleSeen) negated = true;
+    }
     if (CLAUSE_BREAK_RE.test(tokens[k])) break;
   }
-  return true;
+  if (negated) {
+    let next = i + 1;
+    while (next < tokens.length && /^\s+$/.test(tokens[next])) next++;
+    if (next >= tokens.length || !NEGATION_ADVERBS.has(cleanWord(tokens[next]))) {
+      return null;
+    }
+  }
+  return { negated };
 }
 // "de"/"à" get the same 3-word adjective lookahead as articles (e.g. "de
 // haute naissance", "à haute voix") - the other prepositions stay at 1
@@ -582,6 +665,7 @@ function findArticleInfo(tokens, i, cache) {
   let isPluralArticle = false;
   let isPrepositionTrigger = false;
   let isAvoir = false;
+  let avoirNegated = false;
   let expectedGender = null;
 
   if (elisionMatch) {
@@ -608,9 +692,13 @@ function findArticleInfo(tokens, i, cache) {
     isPluralArticle = true;
   } else if (PREPOSITION_TRIGGERS.has(effectiveToken)) {
     isPrepositionTrigger = true;
-  } else if (isAvoirTrigger(tokens, i)) {
-    isPrepositionTrigger = true;
-    isAvoir = true;
+  } else {
+    const avoir = isAvoirTrigger(tokens, i);
+    if (avoir) {
+      isPrepositionTrigger = true;
+      isAvoir = true;
+      avoirNegated = avoir.negated;
+    }
   }
 
   if (!isGenderArticle && !isPluralArticle && !isPrepositionTrigger) {
@@ -677,7 +765,8 @@ function findArticleInfo(tokens, i, cache) {
       // before the auxiliary: "je l’ai assemblée"), so "l’assemblée",
       // "la pensée" are nouns. Only the -é family: conjugated forms can end
       // in -i/-u/-s ("je le vois", "je les reçus")
-      PAST_PARTICIPLE_ENDING_RE.test(following);
+      PAST_PARTICIPLE_ENDING_RE.test(following) ||
+      PARTICIPLE_ONLY_FORMS.has(following);
   }
   // "leur" is a possessive determiner ("dans leur bouche") but also the
   // invariable indirect-object pronoun ("il leur parle", "de leur parler").
@@ -756,6 +845,13 @@ function findArticleInfo(tokens, i, cache) {
         ELIDED_CONJUNCTION_RE.test(tokens[idx])
       ) {
         break;
+      }
+      // "n’ayez PAS peur": the particle of the negation is not the word being
+      // looked for, the noun is the one behind it
+      if (avoirNegated && candidates.length === 0 && NEGATION_ADVERBS.has(wordCleaned)) {
+        prevCleaned = wordCleaned;
+        idx++;
+        continue;
       }
       // right after a trigger that guarantees a noun phrase, the next word is
       // an adjective or the noun - never the clause's verb - so a verb form
@@ -956,9 +1052,19 @@ function highlightNounGender(line, nounGender, cache) {
       // UNTAGGED_ADJECTIVE_WORDS) - treat them as ambiguous regardless, so the
       // search keeps looking for the real noun that follows ("troisième
       // jour" -> "jour", not "troisième" itself)
-      const entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
+      let entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
         ? { ...rawEntry, isAdjective: true }
         : rawEntry;
+      // right behind avoir a word that is a verb only as an agreeing participle
+      // ("n’ayez crainte") is the noun (see AGREEING_PARTICIPLE_ONLY_FORMS)
+      if (
+        isAvoir &&
+        entry.isVerb &&
+        !entry.isAdjective &&
+        AGREEING_PARTICIPLE_ONLY_FORMS.has(cleaned)
+      ) {
+        entry = { ...entry, isVerb: false };
+      }
       // after a form of avoir only an unambiguous noun counts (see isAvoirTrigger)
       if (isAvoir && (entry.isAdjective || entry.isVerb)) {
         continue;
@@ -1010,7 +1116,12 @@ function highlightNounGender(line, nounGender, cache) {
       }
       fallbackGender = entry.gender;
       fallbackCandidate = candidate;
-      fallbackUntagged = UNTAGGED_ADJECTIVE_WORDS.has(cleaned);
+      // an adjective whose noun entry has no gender of its own ("grosse",
+      // "vrai") is an adjective for all practical purposes, just like the
+      // untagged ones: a verb-ambiguous word behind it is the head noun ("une
+      // grosse meule"), unlike a real noun that is also an adjective ("le
+      // maître garde")
+      fallbackUntagged = UNTAGGED_ADJECTIVE_WORDS.has(cleaned) || !foundEntry.gender;
     }
 
     // a verb-ambiguous word that comes AFTER an untagged adjective ("un tel

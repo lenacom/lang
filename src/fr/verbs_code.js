@@ -2126,15 +2126,55 @@ const listener = async (event) => {
 };
 document.addEventListener("contextmenu", listener);
 document.addEventListener("pointerup", listener);
+
+// On a phone a long press selects the word and opens the browser's own menu:
+// no pointerup comes (the touch is cancelled) and the contextmenu event comes
+// BEFORE the word is selected, so the selection change is the only sign that
+// there is something to translate. It is acted on once the selection has
+// stopped moving (the handles are still being dragged, or a mouse button is
+// still down) - pointerup shows it at once in that case, and showHelper does
+// nothing for a text that is already shown
+let pointerIsDown = false;
+document.addEventListener("pointerdown", () => (pointerIsDown = true), true);
+["pointerup", "pointercancel"].forEach((type) =>
+  document.addEventListener(type, () => (pointerIsDown = false), true),
+);
+const SELECTION_SETTLE_MS = 350;
+let selectionSettleTimer = null;
+
 document.addEventListener("selectionchange", async () => {
   const selection = document.getSelection();
-  if (
-    !selection.toString() &&
-    !isInsideHelper(selection.anchorNode) &&
-    !isInsideDialog(selection.anchorNode)
-  ) {
-    await showHelper(document.getSelection());
+  if (isInsideHelper(selection.anchorNode) || isInsideDialog(selection.anchorNode)) {
+    return;
   }
+  clearTimeout(selectionSettleTimer);
+  if (!selection.toString()) {
+    await showHelper(selection);
+    return;
+  }
+  selectionSettleTimer = setTimeout(async () => {
+    const settled = document.getSelection();
+    if (
+      pointerIsDown ||
+      !settled.toString() ||
+      isInsideHelper(settled.anchorNode) ||
+      isInsideDialog(settled.anchorNode)
+    ) {
+      return;
+    }
+    await showHelper(settled);
+  }, SELECTION_SETTLE_MS);
+});
+// a selection made with the keyboard (Shift+arrows, Shift+Home, Ctrl+A) comes
+// with no pointer event at all, so the helper is shown when the key is let go.
+// showHelper does nothing when the same text at the same place is already shown,
+// so keys pressed afterwards (Ctrl+C, Shift again) do not redraw it
+document.addEventListener("keyup", async (event) => {
+  if (event.key === "Escape") return;
+  if (isInsideHelper(event.target) || isInsideDialog(event.target)) return;
+  const selection = document.getSelection();
+  if (!selection.toString()) return; // an emptied selection hides it (selectionchange)
+  await showHelper(selection);
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {

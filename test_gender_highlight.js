@@ -163,6 +163,46 @@ const CASES = [
   ["A midi", "A midi", "a capital A is the preposition (à), not avoir"],
   ["je n’ai personne", "je n’ai personne", "negated clause: personne is a pronoun there"],
   ["il n’y a personne", "il n’y a personne", "same"],
+
+  // every form of avoir, and a negation with pas/plus/jamais in between (her
+  // report, 2026-12-09: "n’ayez pas peur", "aura honte")
+  ["n’ayez pas peur", `n’ayez pas ${f("peur")}`, "negated imperative: the noun is behind the pas"],
+  ["Ne craignez rien, n’ayez pas peur !", `Ne craignez rien, n’ayez pas ${f("peur")} !`, "same, inside a sentence"],
+  ["il aura honte", `il aura ${f("honte")}`, "future form of avoir"],
+  ["elle aura honte de lui", `elle aura ${f("honte")} de lui`, "same, with more text after the noun"],
+  ["il avait faim", `il avait ${f("faim")}`, "imperfect"],
+  ["il eut peur", `il eut ${f("peur")}`, "passé simple"],
+  ["il a eu peur", `il a eu ${f("peur")}`, "past participle eu"],
+  ["il aurait honte", `il aurait ${f("honte")}`, "conditional"],
+  ["qu’il ait peur", `qu’il ait ${f("peur")}`, "subjunctive"],
+  ["sans avoir peur", `sans avoir ${f("peur")}`, "infinitive"],
+  ["ayant faim", `ayant ${f("faim")}`, "present participle"],
+  ["Ayez peur", `Ayez ${f("peur")}`, "a long form opening a sentence is still avoir"],
+  ["il n’a pas peur", `il n’a pas ${f("peur")}`, "negated present, the negation fused to the verb"],
+  ["je n’ai plus faim", `je n’ai plus ${f("faim")}`, "plus as the negation particle"],
+  ["elle n’a jamais honte", `elle n’a jamais ${f("honte")}`, "jamais as the negation particle"],
+  ["vous n’aurez pas honte", `vous n’aurez pas ${f("honte")}`, "negated future"],
+  ["tu ne dois pas avoir peur", `tu ne dois pas avoir ${f("peur")}`, "negation before a modal, avoir in the infinitive"],
+  ["il n’a pas été", "il n’a pas été", "negated, but été is a verb form: left alone"],
+  ["il n’a pas chaud", "il n’a pas chaud", "negated, but chaud is also an adjective: left alone"],
+  ["ils n’ont personne", "ils n’ont personne", "negated without a particle: personne is a pronoun"],
+  ["De qui aurais-je crainte ?", `De qui aurais-je ${f("crainte")} ?`, "inversion: the subject pronoun fused behind avoir (her report, 2026-12-09)"],
+  ["avez-vous peur ?", `avez-vous ${f("peur")} ?`, "same, avez-vous"],
+  ["a-t-il honte ?", `a-t-il ${f("honte")} ?`, "same, with the -t- of the inversion"],
+  ["n’avez-vous pas peur ?", `n’avez-vous pas ${f("peur")} ?`, "negation + inversion"],
+
+  // "crainte" is a dictionary verb only as the feminine participle of craindre,
+  // and a participle never stands right behind "la" (her report, 2026-12-09)
+  ["Je vous enseignerai la crainte de Dieu.", `Je vous enseignerai la ${f("crainte")} de Dieu.`, "la + a word that is only a participle: the noun"],
+  ["la crainte de Dieu n’est pas devant ses yeux", `la ${f("crainte")} de Dieu n’est pas devant ses ${m("yeux")}`, "same, at the start of a line (lowercase)"],
+  ["la crainte et la peur m’assaillent", `la ${f("crainte")} et la ${f("peur")} m’assaillent`, "same, followed by et"],
+  ["Car il ne savait que dire, la crainte les ayant saisis.", `Car il ne savait que dire, la ${f("crainte")} les ayant saisis.`, "same, after a comma"],
+  // an adjective with no gender of its own ("grosse") in front of a noun that is also a verb form ("meule")
+  ["une grosse meule", `une grosse ${f("meule")}`, "meule is the noun, grosse the adjective (her report, 2026-12-09)"],
+  ["une _grosse_ meule", `une _grosse_ ${f("meule")}`, "same, with the italic markers"],
+  ["le maître garde la maison", `le ${m("maître")} garde la ${f("maison")}`, "a real noun that is also an adjective keeps the closer word"],
+  ["il la porte", "il la porte", "porte is a finite form: pronoun + verb stays plain"],
+  ["je la crains", "je la crains", "crains is a finite form: stays plain"],
 ];
 
 const cache = loadGenderCache();
