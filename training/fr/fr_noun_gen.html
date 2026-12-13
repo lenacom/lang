@@ -81,6 +81,8 @@
             "$1<span class='f'>$2</span>",
           ],
           [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "$1<span class='f'>$2</span>"],
+          // before the rule below: its "ent" would otherwise take the end of "-ment"
+          [/^(.{2,}?)(gramme|ment)$/, "$1<span class='m'>$2</span>"],
           [
             /^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/,
             "$1<span class='m'>$2</span>",
@@ -90,7 +92,6 @@
             /^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/,
             "$1<span class='m'>$2</span>",
           ],
-          [/^(.{2,}?)(gramme|ment)$/, "$1<span class='m'>$2</span>"],
         ];
 
         for (let regexp of regexps) {

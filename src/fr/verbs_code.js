@@ -372,6 +372,57 @@ function escHtml(text) {
     .replace(/"/g, "&quot;");
 }
 
+// TODO: this table is DUPLICATED in three places - markEnding in
+// training/fr/fr_noun_gen.html, NOUN_ENDING_RULES (+ nounEndingRange) here, and
+// NOUN_ENDING_RULES (+ withBoldEnding) in src/fr/gender_highlight.js. Change
+// all three together until it is moved into one shared file.
+//
+// The probable gender of a noun from its ending, the same table as
+// markEnding in training/fr/fr_noun_gen.html: the first rule that matches
+// decides, the 2nd group of it is the ending. A noun whose ending points to
+// its real gender gets that ending in bold (see boldNounEnding)
+const NOUN_ENDING_RULES = [
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
+  // before the rule below: its "ent" would otherwise take the end of "-ment"
+  [/^(.{2,}?)(gramme|ment)$/, "m"],
+  [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
+  [/^(.{1,}?[^i])(on)$/, "m"],
+  [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
+];
+
+// [start, end] of the ending in `text` that is shown in bold: the ending of its
+// last word, only when the gender it points to is the `gender` of the noun.
+// null when there is none
+function nounEndingRange(text, gender) {
+  if (gender !== "m" && gender !== "f") return null;
+  const lastWord = /([\p{L}\p{M}]+)[^\p{L}\p{M}]*$/u.exec(text);
+  if (!lastWord) return null;
+  const word = lastWord[1].toLowerCase();
+  const find = (w) => {
+    for (const [regexp, endingGender] of NOUN_ENDING_RULES) {
+      const match = regexp.exec(w);
+      if (match) return { endingGender, length: match[2].length };
+    }
+    return null;
+  };
+  // a plural ("actions", "châteaux") is read by its singular, the final s/x
+  // stays outside the bold ending; a word that is only itself ending in -s
+  // ("souris") is read as it is
+  const singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
+  const found = singular ?? find(word);
+  if (!found || found.endingGender !== gender) return null;
+  const end = lastWord.index + lastWord[1].length - (singular ? 1 : 0);
+  return [end - found.length, end];
+}
+
+// `text` as HTML (escaped), its ending in bold when it matches the gender
+function boldNounEnding(text, gender) {
+  const range = nounEndingRange(text, gender);
+  if (!range) return escHtml(text);
+  return `${escHtml(text.slice(0, range[0]))}<b>${escHtml(text.slice(range[0], range[1]))}</b>${escHtml(text.slice(range[1]))}`;
+}
+
 // where the word (or phrase) stands in the sentence it was saved from:
 // { index, length } or null. `forms` are tried in order (the word as it is now
 // written, then the form as it stood in the text - it can differ from the
@@ -408,12 +459,32 @@ function sentenceWithUnderline(sentence, forms, genders = null) {
   if (ranges.length === 0) {
     return `${escHtml(sentence.slice(0, found.index))}<u>${escHtml(sentence.slice(found.index, end))}</u>${escHtml(sentence.slice(end))}`;
   }
+  // the ending of each coloured noun that matches its gender is in bold
+  const bolds = ranges
+    .map(([a, b, gender]) => {
+      const bold = nounEndingRange(sentence.slice(a, b), gender);
+      return bold ? [a + bold[0], a + bold[1]] : null;
+    })
+    .filter(Boolean);
   // cut at every border, each piece wrapped in what it lies in
   const points = [...new Set([0, sentence.length, found.index, end, ...ranges.flat().filter((it) => typeof it === "number")])].sort((a, b) => a - b);
+  // the text of a piece, the bold endings in it inside <b> (so a noun stays in
+  // one <span> instead of being cut at its ending)
+  const pieceHTML = (from, to) => {
+    let html = "";
+    let pos = from;
+    for (const [a, b] of bolds) {
+      const [s, e] = [Math.max(a, from), Math.min(b, to)];
+      if (s >= e) continue;
+      html += `${escHtml(sentence.slice(pos, s))}<b>${escHtml(sentence.slice(s, e))}</b>`;
+      pos = e;
+    }
+    return html + escHtml(sentence.slice(pos, to));
+  };
   let html = "";
   for (let i = 0; i + 1 < points.length; i++) {
     const [from, to] = [points[i], points[i + 1]];
-    let piece = escHtml(sentence.slice(from, to));
+    let piece = pieceHTML(from, to);
     const range = ranges.find(([a, b]) => a <= from && to <= b);
     if (range) piece = `<span class="${range[2]}">${piece}</span>`;
     if (found.index <= from && to <= end) piece = `<u>${piece}</u>`;
@@ -1310,8 +1381,9 @@ function highlightGenderByDeterminers(text) {
     } else {
       // the determiner itself stays plain (the chapter pages colour only the
       // noun, never the article): determiner, the space after it, then the span
-      result += `${escHtml(tokens[i])}${escHtml(tokens[i + 1])}<span class="${gender}">${escHtml(
+      result += `${escHtml(tokens[i])}${escHtml(tokens[i + 1])}<span class="${gender}">${boldNounEnding(
         tokens.slice(i + 2, end + 1).join(""),
+        gender,
       )}</span>`;
     }
     i = end + 1;
@@ -1368,7 +1440,7 @@ function paintGenderRanges(text, genders) {
   let pos = 0;
   for (const [start, end, gender] of genders.r) {
     if (start < pos || end > text.length) return null;
-    result += `${escHtml(text.slice(pos, start))}<span class="${gender}">${escHtml(text.slice(start, end))}</span>`;
+    result += `${escHtml(text.slice(pos, start))}<span class="${gender}">${boldNounEnding(text.slice(start, end), gender)}</span>`;
     pos = end;
   }
   return result + escHtml(text.slice(pos));
@@ -1379,8 +1451,15 @@ function highlightGender(text, genders = null) {
   if (/(?<![\p{L}\d_'’])[mf](?![\p{L}\d_'’])/u.test(text)) {
     return text.replace(
       /(.*?)(?<![\p{L}\d_'’])([mf])(?![\p{L}\d_'’])/gu,
-      (_match, before, marker) =>
-        `<span class="${marker === "m" ? "m" : "f"}">${before}${marker}</span>`,
+      (_match, before, marker) => {
+        // `before` is not escaped here (it may carry markup), so a bold ending
+        // is only put in when it is plain text
+        const range = before.includes("<") ? null : nounEndingRange(before, marker);
+        const shown = range
+          ? `${before.slice(0, range[0])}<b>${before.slice(range[0], range[1])}</b>${before.slice(range[1])}`
+          : before;
+        return `<span class="${marker === "m" ? "m" : "f"}">${shown}${marker}</span>`;
+      },
     );
   }
   // then the gender the chapter itself showed when the word was saved
@@ -1830,12 +1909,70 @@ function translationSlotHTML(text, translation) {
   return getTranslationHTML(translation ?? [{ text, tr: [] }]);
 }
 
+// The reference for an adjective with special forms (src/fr/irregular_adjectives.json,
+// built by extract_irregular_adjectives.js): { masculine: { f, mp?, fp?, alt? } }.
+// The plural is the masculine + "s" (the same when it ends in s/x/z) and the
+// feminine plural is the feminine + "s", unless the data says otherwise;
+// `alt` is the masculine form before a vowel ("bel", "nouvel")
+function adjectiveForms(masculine, item) {
+  const plural = /[sxz]$/.test(masculine) ? masculine : `${masculine}s`;
+  const split = (forms) => forms.split(" / ");
+  return {
+    ms: [masculine, ...(item.alt ? [item.alt] : [])],
+    fs: split(item.f),
+    mp: split(item.mp ?? plural),
+    fp: split(item.fp ?? item.f.split(" / ").map((it) => `${it}s`).join(" / ")),
+  };
+}
+
+let adjectiveFormIndex = null;
+
+// the masculine of the adjective that `word` is a form of, only for the
+// adjectives of the table; null otherwise
+function irregularAdjectiveOf(word) {
+  if (typeof irregularAdjectives === "undefined") return null;
+  if (!adjectiveFormIndex) {
+    adjectiveFormIndex = new Map();
+    for (const [masculine, item] of Object.entries(irregularAdjectives)) {
+      for (const forms of Object.values(adjectiveForms(masculine, item))) {
+        for (const form of forms) {
+          if (!adjectiveFormIndex.has(form)) adjectiveFormIndex.set(form, masculine);
+        }
+      }
+    }
+  }
+  return adjectiveFormIndex.get(word) ?? null;
+}
+
+// the four forms of the adjective for the panel, the selected one in red like
+// in the conjugation; "" when the word is not such an adjective
+function irregularAdjectiveHTML(text) {
+  const masculine = /\s/.test(text) ? null : irregularAdjectiveOf(text);
+  if (!masculine) return "";
+  const item = irregularAdjectives[masculine];
+  const forms = adjectiveForms(masculine, item);
+  const show = (list) =>
+    list
+      .map((form) => (form === text ? `<span style='color:red; font-weight:bold;'>${form}</span>` : form))
+      .join(", ");
+  const row = (label, list) => `<div>${label}: ${show(list)}</div>`;
+  // one speak button says all the forms at once, each form once
+  const allForms = [...new Set(Object.values(forms).flat())].join(", ");
+  return `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div>${row("м.р.", forms.ms)}${row("ж.р.", forms.fs)}${row("м.р. мн.", forms.mp)}${row("ж.р. мн.", forms.fp)}${
+    item.alt ? `<div style="opacity: 0.7;">${item.alt} - перед гласной или h</div>` : ""
+  }</div>${speakBtnHTML(allForms)}</div>`;
+}
+
 // `shown` is the text as it is displayed and saved (the names keep their
 // capitals); `text` is the lowercased one the conjugation is looked up by
 function helperParts(text, translation, conjugation, shown = text) {
   const parts = [
     `<div id="${prefix("translation")}">${translationSlotHTML(shown, translation)}</div>`,
   ];
+  const adjective = irregularAdjectiveHTML(text);
+  if (adjective) {
+    parts.push(adjective);
+  }
   if (conjugation) {
     parts.push(`<div>${getConjugationHTML(text, conjugation)}</div>`);
   }
@@ -2016,6 +2153,10 @@ async function showHelper(selection) {
   // while offline or slow. The translation slot starts out as a loading
   // placeholder and gets updated in place once it loads.
   const parts = [`<div id="${prefix("translation")}">Перевожу...</div>`];
+  const adjective = irregularAdjectiveHTML(text);
+  if (adjective) {
+    parts.push(adjective);
+  }
   if (conjugation) {
     parts.push(`<div>${getConjugationHTML(text, conjugation)}</div>`);
   }

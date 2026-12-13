@@ -83,13 +83,13 @@ check("underline: nothing without a sentence", underline("", ["chat"]), "");
 // the nouns the chapter coloured in the sentence are coloured in it too
 check("sentence nouns: coloured, the word underlined",
   underline("Le chat mange la souris.", ["mange"], [[3, 7, "m"], [17, 23, "f"]]),
-  'Le <span class="m">chat</span> <u>mange</u> la <span class="f">souris</span>.');
+  'Le <span class="m">ch<b>at</b></span> <u>mange</u> la <span class="f">souris</span>.');
 check("sentence nouns: the underlined word is a coloured noun",
   underline("Le chat dort.", ["chat"], [[3, 7, "m"]]),
-  'Le <u><span class="m">chat</span></u> dort.');
+  'Le <u><span class="m">ch<b>at</b></span></u> dort.');
 check("sentence nouns: a phrase over a noun",
   underline("Il a une bonne action.", ["une bonne action"], [[9, 21, "f"]]),
-  'Il a <u>une </u><u><span class="f">bonne action</span></u>.');
+  'Il a <u>une </u><u><span class="f">bonne ac<b>tion</b></span></u>.');
 check("sentence nouns: none given is as before",
   underline("Le chat dort.", ["chat"], null), "Le <u>chat</u> dort.");
 check("sentence nouns: ranges outside the sentence are ignored",
@@ -211,48 +211,93 @@ vm.runInContext(
 const paint = fn("highlightGender");
 check("gender: a whole phrase, each noun phrase on its own",
   paint("une bonne action à mon égard"),
-  'une <span class="f">bonne action</span> à mon <span class="m">égard</span>');
-check("gender: article and noun", paint("le chat"), 'le <span class="m">chat</span>');
-check("gender: feminine", paint("la maison"), 'la <span class="f">maison</span>');
+  'une <span class="f">bonne ac<b>tion</b></span> à mon <span class="m">ég<b>ard</b></span>');
+check("gender: article and noun", paint("le chat"), 'le <span class="m">ch<b>at</b></span>');
+check("gender: feminine", paint("la maison"), 'la <span class="f">ma<b>ison</b></span>');
 check("gender: the article is never coloured, like on the chapter pages",
-  paint("coucher _du soleil_"), 'coucher _du <span class="m">soleil</span>_');
+  paint("coucher _du soleil_"), 'coucher _du <span class="m">sol<b>eil</b></span>_');
 check("gender: adjectives in between",
-  paint("un très bon ami"), 'un <span class="m">très bon ami</span>');
+  paint("un très bon ami"), 'un <span class="m">très bon am<b>i</b></span>');
 check("gender: a phrase of two nouns",
   paint("le chat de la voisine"),
-  'le <span class="m">chat</span> de la <span class="f">voisine</span>');
+  'le <span class="m">ch<b>at</b></span> de la <span class="f">vois<b>ine</b></span>');
 check("gender: an elided \"d'une\"",
   paint("avoir peur d'une bonne idée"),
   'avoir peur d\'une <span class="f">bonne idée</span>');
 check("gender: stops before a comma",
   paint("un chat, une chatte"),
-  'un <span class="m">chat</span>, une <span class="f">chatte</span>');
+  'un <span class="m">ch<b>at</b></span>, une <span class="f">chatte</span>');
 check("gender: stops before a pronoun or a verb form of être",
   paint("la porte est ouverte"), 'la <span class="f">porte</span> est ouverte');
 check("gender: mon + a feminine noun with a vowel",
   paint("mon idée"), 'mon <span class="f">idée</span>');
 check("gender: mon + a masculine noun with a vowel",
-  paint("mon égard"), 'mon <span class="m">égard</span>');
+  paint("mon égard"), 'mon <span class="m">ég<b>ard</b></span>');
 check("gender: mon + an unknown noun with a vowel is left alone",
   paint("mon inconnu"), "mon inconnu");
 check("gender: ma + a consonant", paint("ma sœur"), 'ma <span class="f">sœur</span>');
 check("gender: a lone determiner colours nothing", paint("à la"), "à la");
 check("gender: no determiner", paint("faire attention"), "faire attention");
 check("gender: the marker of the dictionary is as before",
-  paint("chat m"), '<span class="m">chat m</span>');
-check("gender: html is escaped", paint("le chat<b>"), 'le <span class="m">chat</span>&lt;b&gt;');
+  paint("chat m"), '<span class="m">ch<b>at</b> m</span>');
+check("gender: html is escaped", paint("le chat<b>"), 'le <span class="m">ch<b>at</b></span>&lt;b&gt;');
 
 // the gender the chapter itself showed when the word was saved wins over a guess
 const genders = { n: 28, r: [[10, 16, "f"], [23, 28, "m"]] };
 check("gender: ranges saved from the chapter",
   paint("une bonne action à mon égard", genders),
-  'une bonne <span class="f">action</span> à mon <span class="m">égard</span>');
+  'une bonne <span class="f">ac<b>tion</b></span> à mon <span class="m">ég<b>ard</b></span>');
 check("gender: ranges that do not fit the (corrected) word are ignored",
-  paint("une bonne action", genders), 'une <span class="f">bonne action</span>');
+  paint("une bonne action", genders), 'une <span class="f">bonne ac<b>tion</b></span>');
 check("gender: the dictionary marker still comes first",
-  paint("chat m", { n: 6, r: [[0, 4, "f"]] }), '<span class="m">chat m</span>');
+  paint("chat m", { n: 6, r: [[0, 4, "f"]] }), '<span class="m">ch<b>at</b> m</span>');
 check("gender: ranges are escaped", paint("a<b", { n: 3, r: [[0, 1, "m"]] }),
   '<span class="m">a</span>&lt;b');
+
+// the ending that points to the real gender of the noun (as in fr_noun_gen) is in bold
+check("ending: feminine ending of a feminine noun", paint("la nation"), 'la <span class="f">na<b>tion</b></span>');
+check("ending: only the last word of the phrase", paint("une belle maison"), 'une <span class="f">belle ma<b>ison</b></span>');
+check("ending: the ending points to the other gender - not bold",
+  paint("la souris"), 'la <span class="f">souris</span>');
+check("ending: a plural, the final s stays out of the bold ending",
+  paint("les nations", { n: 11, r: [[4, 11, "f"]] }), 'les <span class="f">na<b>tion</b>s</span>');
+check("ending: -ment as a whole, not only -ent", paint("le commencement"), 'le <span class="m">commence<b>ment</b></span>');
+check("ending: no known ending - not bold", paint("le mur"), 'le <span class="m">mur</span>');
+check("ending: the dictionary marker, a feminine word",
+  paint("maison f"), '<span class="f">ma<b>ison</b> f</span>');
+check("ending: in a saved sentence the noun stays in one span",
+  underline("La nation dort.", ["dort"], [[3, 9, "f"]]),
+  'La <span class="f">na<b>tion</b></span> <u>dort</u>.');
+check("ending: the underline over a coloured noun with a bold ending",
+  underline("La nation dort.", ["nation"], [[3, 9, "f"]]),
+  'La <u><span class="f">na<b>tion</b></span></u> dort.');
+
+// ---- the reference for adjectives with special forms ----
+vm.runInContext(
+  `var irregularAdjectives = { beau: { f: "belle", mp: "beaux", alt: "bel" }, heureux: { f: "heureuse" }, long: { f: "longue" }, normal: { f: "normale", mp: "normaux" }, glacial: { f: "glaciale", mp: "glacials / glaciaux" } };`,
+  sandbox,
+);
+const adjectiveHTML = fn("irregularAdjectiveHTML");
+const red = (w) => `<span style='color:red; font-weight:bold;'>${w}</span>`;
+check("adjective: a feminine form shows all four, the selected one in red",
+  adjectiveHTML("belle"),
+  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: beau, bel</div><div>ж.р.: ${red("belle")}</div><div>м.р. мн.: beaux</div><div>ж.р. мн.: belles</div><div style="opacity: 0.7;">bel - перед гласной или h</div></div></div>`);
+check("adjective: the form before a vowel is found too", adjectiveHTML("bel").includes(red("bel")), true);
+check("adjective: the masculine plural of -x is the masculine itself",
+  adjectiveHTML("heureuse"),
+  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: heureux</div><div>ж.р.: ${red("heureuse")}</div><div>м.р. мн.: heureux</div><div>ж.р. мн.: heureuses</div></div></div>`);
+check("adjective: a plural form is found", adjectiveHTML("longues").includes(red("longues")), true);
+check("adjective: a word with two plurals",
+  adjectiveHTML("glacial").includes("м.р. мн.: glacials, glaciaux"), true);
+// the speak button says all the forms at once, each form once
+sandbox.window.speechSynthesis = {};
+check("adjective: one speak button for all the forms",
+  adjectiveHTML("belle").includes("speak('beau, bel, belle, beaux, belles')"), true);
+check("adjective: a form that repeats is said once",
+  adjectiveHTML("heureuse").includes("speak('heureux, heureuse, heureuses')"), true);
+check("adjective: only one button", (adjectiveHTML("belle").match(/<button/g) || []).length, 1);
+delete sandbox.window.speechSynthesis;check("adjective: not an adjective of the table", adjectiveHTML("chat"), "");
+check("adjective: a phrase gets nothing", adjectiveHTML("belle maison"), "");
 
 // ---- the speak button of the translation: English only ----
 const isEnglish = fn("isEnglishText");

@@ -82,6 +82,11 @@ const CASES = [
   ["chez un tel et vous", `chez un ${m("tel")} et vous`, "tel as a real noun (so-and-so)"],
   ["la bonne nouvelle", `la bonne ${f("nouvelle")}`, "prenominal adjectives are skipped"],
   ["le bon berger", `le bon ${m("berger")}`, "prenominal adjective"],
+  ["les premières places", `les premières ${f("places")}`, "plural article + ordinal with no gender + verb-ambiguous noun in -s (a plural subject's verb ends in -nt)"],
+  ["les premiers sièges", `les premiers ${m("sièges")}`, "same: the noun, not the adjective premiers, is highlighted"],
+  ["les _premiers_ sièges", `les _premiers_ ${m("sièges")}`, "same, with italic markers"],
+  ["aux premières places", `aux premières ${f("places")}`, "after aux the noun was already guaranteed"],
+  ["les premiers siègent", `les ${m("premiers")} siègent`, "a verb in -nt after the adjective is still a verb: premiers is the noun here"],
 
   // --- adjectives used as nouns ---
   ["les paroles d’un démoniaque;", `les ${f("paroles")} d’un ${m("démoniaque")};`, "adjective-only word at the end of the phrase"],
@@ -209,12 +214,38 @@ const cache = loadGenderCache();
 const map = mergeGenderMap(nounGenderMap, cache);
 
 let failed = 0;
+// the cases above are about WHICH word gets coloured: the bold ending inside
+// the colour is checked on its own below, so it is taken out here
+const withoutBold = (html) => html.replace(/<\/?b>/g, "");
 for (const [phrase, expected, why] of CASES) {
+  const actual = highlightNounGender(phrase, map, cache);
+  if (withoutBold(actual) === expected) continue;
+  failed++;
+  console.log(`FAIL: ${phrase}\n  why:      ${why}\n  expected: ${expected}\n  actual:   ${actual}`);
+}
+
+// --- the ending that points to the real gender of the noun is in bold ---
+// (the same table as markEnding in training/fr/fr_noun_gen.html)
+const BOLD_CASES = [
+  ["la nation", `la <span class="f">na<b>tion</b></span>`, "feminine ending of a feminine noun"],
+  ["les nations", `les <span class="f">na<b>tion</b>s</span>`, "a plural: the final s stays out of the bold ending"],
+  ["des châteaux", `des <span class="m">chât<b>eau</b>x</span>`, "a plural in -x"],
+  ["le jardin", `le <span class="m">jard<b>in</b></span>`, "masculine ending of a masculine noun"],
+  ["dès le commencement", `dès le <span class="m">commence<b>ment</b></span>`, "-ment as a whole (the -ent rule used to take its end)"],
+  ["le village",`le <span class="m">vill<b>age</b></span>`, "masculine ending -age"],
+  ["la fourmi", `la <span class="f">fourmi</span>`, "the ending (-i) points to the other gender - not bold"],
+  ["le mur", `le <span class="m">mur</span>`, "no known ending - not bold"],
+  ["en l’an", `en l’<span class="m">an</span>`, "a word of two letters has no ending to show"],
+  ["une grosse meule", `une grosse <span class="f">meule</span>`, "an adjective in front is never in bold, only the noun"],
+  ["Je suis le _vrai_ cep", `Je suis le _vrai_ <span class="m">cep</span>`, "italic markers stay outside the span"],
+];
+for (const [phrase, expected, why] of BOLD_CASES) {
   const actual = highlightNounGender(phrase, map, cache);
   if (actual === expected) continue;
   failed++;
   console.log(`FAIL: ${phrase}\n  why:      ${why}\n  expected: ${expected}\n  actual:   ${actual}`);
 }
 
-console.log(`\n${CASES.length - failed}/${CASES.length} passed`);
+const total = CASES.length + BOLD_CASES.length;
+console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);

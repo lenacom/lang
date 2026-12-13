@@ -12,6 +12,10 @@ const regularVerbs = JSON.parse(
 const regularVerbs1 = fs.readFileSync(`${SRC}/fr/regular_verbs1.txt`, "utf8");
 const regularVerbs2 = fs.readFileSync(`${SRC}/fr/regular_verbs2.txt`, "utf8");
 const verbsCode = fs.readFileSync(`${SRC}/fr/verbs_code.js`, "utf8");
+// adjectives with special feminine/plural forms (see extract_irregular_adjectives.js)
+const irregularAdjectives = JSON.parse(
+  fs.readFileSync(`${SRC}/fr/irregular_adjectives.json`, "utf8"),
+);
 
 function regularVerbBases(fileContent) {
   const lines = fileContent.split(/\r?\n/);
@@ -50,6 +54,8 @@ function vowelNounGenders() {
 let content = `const irregularVerbs = ${JSON.stringify(irregularVerbs)};`;
 content += "\r\n";
 content += `const vowelNounGenders = ${JSON.stringify(vowelNounGenders())};`;
+content += "\r\n";
+content += `const irregularAdjectives = ${JSON.stringify(irregularAdjectives)};`;
 content += "\r\n";
 content += `const regularVerbs = ${JSON.stringify(regularVerbs)};`;
 content += "\r\n";

@@ -455,6 +455,46 @@ const LEADING_ELISION_CAPTURE_RE = /^((?:l|d|qu|n|s|j|m|t|c)['’])/iu;
 // (including any trailing punctuation), matching prior behavior exactly.
 // Leading non-letters (an italic "_" marker, a quote) stay outside the span
 // too, like the trailing ones
+// TODO: this table is DUPLICATED in three places - markEnding in
+// training/fr/fr_noun_gen.html, NOUN_ENDING_RULES (+ nounEndingRange) in
+// src/fr/verbs_code.js, and NOUN_ENDING_RULES (+ withBoldEnding) here. Change
+// all three together until it is moved into one shared file.
+//
+// The probable gender of a noun from its ending - the same table as
+// markEnding in training/fr/fr_noun_gen.html and NOUN_ENDING_RULES in
+// verbs_code.js: the first rule that matches decides, the 2nd group is the
+// ending. When it points to the real gender of the noun, the ending is shown
+// in bold
+const NOUN_ENDING_RULES = [
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
+  // before the rule below: its "ent" would otherwise take the end of "-ment"
+  [/^(.{2,}?)(gramme|ment)$/, "m"],
+  [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
+  [/^(.{1,}?[^i])(on)$/, "m"],
+  [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
+];
+
+// the highlighted noun with its matching ending in <b>; a plural
+// ("actions", "châteaux") is read by its singular, the final s/x stays outside
+// the bold ending, a word that is only itself ending in -s ("souris") is read
+// as it is
+function withBoldEnding(noun, gender) {
+  const word = noun.toLowerCase();
+  const find = (w) => {
+    for (const [regexp, endingGender] of NOUN_ENDING_RULES) {
+      const match = regexp.exec(w);
+      if (match) return { endingGender, length: match[2].length };
+    }
+    return null;
+  };
+  const singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
+  const found = singular ?? find(word);
+  if (!found || found.endingGender !== gender) return noun;
+  const end = noun.length - (singular ? 1 : 0);
+  return `${noun.slice(0, end - found.length)}<b>${noun.slice(end - found.length, end)}</b>${noun.slice(end)}`;
+}
+
 function extractHighlightSpan(rawToken) {
   const leadingPunct = rawToken.match(/^[^\p{L}]*/u)[0];
   let prefix = leadingPunct;
@@ -1106,6 +1146,28 @@ function highlightNounGender(line, nounGender, cache) {
           // lui": "autour" is a dictionary noun too, but "tente" comes first)
           break;
         }
+        // "les premières places" / "les premiers sièges": "les" itself does
+        // not prove a plural noun phrase (it can be the pronoun: "il les
+        // place"), but an untagged adjective stands right behind it, and a
+        // pronoun is not followed by a prenominal adjective. A verb-ambiguous
+        // word ending in -s/-x directly behind that adjective is then the head
+        // noun: if "les premiers" were the subject, its verb would end in -nt
+        // ("les premiers siègent" keeps "premiers" as the noun)
+        if (
+          !mustBeNoun &&
+          !verbFallbackCandidate &&
+          entry.gender &&
+          PLURAL_ARTICLES.has(cleanWord(articlePrefix)) &&
+          /[sx]$/.test(cleaned) &&
+          candidates.indexOf(candidate) > 0 &&
+          UNTAGGED_ADJECTIVE_WORDS.has(
+            cleanWord(candidates[candidates.indexOf(candidate) - 1].word),
+          )
+        ) {
+          verbFallbackGender = entry.gender;
+          verbFallbackCandidate = candidate;
+          break;
+        }
         continue;
       }
       // also usable as an adjective (e.g. "grand") - keep looking for a
@@ -1181,7 +1243,7 @@ function highlightNounGender(line, nounGender, cache) {
       const { core: remainderCore, suffix: remainderSuffix } =
         extractHighlightSpan(articleRemainder);
       result.push(articlePrefix);
-      result.push(`<span class="${matchedGender}">${remainderCore}</span>`);
+      result.push(`<span class="${matchedGender}">${withBoldEnding(remainderCore, matchedGender)}</span>`);
       result.push(remainderSuffix);
       i++;
     } else {
@@ -1201,7 +1263,7 @@ function highlightNounGender(line, nounGender, cache) {
       const { prefix: nounPrefix, core: nounCore, suffix: nounSuffix } =
         extractHighlightSpan(tokens[matchedCandidate.tokenIndex]);
       result.push(nounPrefix);
-      result.push(`<span class="${matchedGender}">${nounCore}</span>`);
+      result.push(`<span class="${matchedGender}">${withBoldEnding(nounCore, matchedGender)}</span>`);
       result.push(nounSuffix);
       i = matchedCandidate.tokenIndex + 1;
     }
