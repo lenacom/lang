@@ -468,8 +468,14 @@ const LEADING_ELISION_CAPTURE_RE = /^((?:l|d|qu|n|s|j|m|t|c)['’])/iu;
 const NOUN_ENDING_RULES = [
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
+  // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
+  [/^(.{1,}?)(ée)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
   [/^(.{2,}?)(gramme|ment)$/, "m"],
+  // -aut / -out are always masculine (saut, défaut, atout, égout): a longer ending than "ut" below
+  [/^(.{1,}?)(aut|out)$/, "m"],
+  // -ien / -iel are masculine (chien, bien, ciel, miel): longer endings than "en" / "el" below
+  [/^(.{1,}?)(ien|iel)$/, "m"],
   [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
   [/^(.{1,}?[^i])(on)$/, "m"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
@@ -1092,8 +1098,13 @@ function highlightNounGender(line, nounGender, cache) {
       // UNTAGGED_ADJECTIVE_WORDS) - treat them as ambiguous regardless, so the
       // search keeps looking for the real noun that follows ("troisième
       // jour" -> "jour", not "troisième" itself)
+      // ...and never a verb either, even when the dictionary also lists the
+      // word as a verb form ("jeune" = jeûner): after "un"/"une" a verb-
+      // ambiguous word is taken as the head noun on the spot (see the
+      // mustBeNoun fallback below), which stopped "un jeune homme" at
+      // "jeune" instead of reaching "homme"
       let entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
-        ? { ...rawEntry, isAdjective: true }
+        ? { ...rawEntry, isAdjective: true, isVerb: false }
         : rawEntry;
       // right behind avoir a word that is a verb only as an agreeing participle
       // ("n’ayez crainte") is the noun (see AGREEING_PARTICIPLE_ONLY_FORMS)
