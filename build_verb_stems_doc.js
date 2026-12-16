@@ -1,4 +1,4 @@
-﻿// Generates fr_irregular_verbs_stems.html: a learning page for the irregular verbs of
+// Generates fr_irregular_verbs_stems.html: a learning page for the irregular verbs of
 // src/fr/irregular_verbs.json that shows, for every verb, ONLY the forms that have to
 // be memorised; everything else is rebuilt by the (few, general) rules.
 //   Run:  node build_verb_stems_doc.js
@@ -21,52 +21,10 @@
 const fs = require("fs");
 const path = require("path");
 const v = JSON.parse(fs.readFileSync(path.join(__dirname, "src/fr/irregular_verbs.json"), "utf8"));
-const names = Object.keys(v);
-const strip = (n) => n.replace(/^(se |s'|s’)/, "");
-const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const { createKeyForms, FULL_CONJUGATION_ROOTS } = require("./verb_key_forms.js");
+const { names, strip, eq, fam, members, roots, isRefl, lab, isDefective, analyze, TENSE_LABEL, PERS } = createKeyForms(v);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-// ---------------------------------------------------------------- families
-function buildFamilies() {
-  const fam = {};
-  for (const a of names) {
-    const A = strip(a);
-    let base = a;
-    for (const b of names) {
-      const B = strip(b);
-      if (B === A || B.length >= A.length || !A.endsWith(B)) continue;
-      const pre = A.slice(0, A.length - B.length);
-      let ok = true;
-      for (const k of Object.keys(v[b])) {
-        const x = v[a][k], y = v[b][k];
-        if (!x) continue;
-        const xs = [].concat(x), ys = [].concat(y);
-        if (xs.length !== ys.length) { ok = false; break; }
-        for (let i = 0; i < xs.length; i++) {
-          const xx = xs[i].replace(/^(s'|se |s’)/, "");
-          if (xx !== pre + ys[i] && xx !== ys[i]) { ok = false; break; }
-        }
-        if (!ok) break;
-      }
-      if (ok && (base === a || strip(base).length > B.length)) base = b;
-    }
-    fam[a] = base;
-  }
-  // a root without any présent (quérir) is replaced by its first member that has one
-  const members = {};
-  for (const a of names) (members[fam[a]] = members[fam[a]] || []).push(a);
-  for (const r of Object.keys(members)) {
-    if (v[r]["présent"]) continue;
-    const alt = members[r].find((m) => m !== r && v[m]["présent"]);
-    if (!alt) continue;
-    for (const m of members[r]) fam[m] = alt;
-    members[alt] = members[r];
-    delete members[r];
-  }
-  return { fam, members };
-}
-const { fam, members } = buildFamilies();
-const roots = Object.keys(members);
 
 // ---------------------------------------------------------------- Russian translations
 const RU = {
@@ -162,298 +120,45 @@ const freqSet = new Set(
   names.map((n) => [n, rank[strip(n)] || 1e9]).sort((a, b) => a[1] - b[1]).slice(0, FREQ_N).map((x) => x[0]),
 );
 
-// ---------------------------------------------------------------- pronouns
-const PERS = ["je", "tu", "il", "nous", "vous", "ils"];
-const REFL = ["me", "te", "se", "nous", "vous", "se"];
-const VOWEL = /^[aeiouyhâàéèêëîïôöûüœæ]/i;
-const isRefl = (name) => /^(se |s'|s’)/.test(name);
-// a form with its pronoun: "je pars", "j’ouvre", "il se repent"; que = subjunctive ("que je ...", "qu’il ...")
-function lab(i, form, refl, que) {
-  const elide = (p) => (p.endsWith("e") && VOWEL.test(form) ? p.slice(0, -1) + "’" : p + " ");
-  let pre = PERS[i];
-  if (que) pre = i === 2 || i === 5 ? "qu’" + pre : "que " + pre;
-  if (refl) {
-    const rp = REFL[i];
-    const head = que ? (i === 2 || i === 5 ? "qu’" + PERS[i] + " " : "que " + PERS[i] + " ") : PERS[i] + " ";
-    const tail = rp === "nous" || rp === "vous" ? rp + " " : elide(rp);
-    return head + tail + form;
-  }
-  if (i === 0 && VOWEL.test(form)) return (que ? "que " : "") + "j’" + form;
-  if (que && (i === 2 || i === 5)) return pre + " " + form;
-  return pre + " " + form;
-}
-
-// ---------------------------------------------------------------- colours: is a shown form "learn" (red) or derived by a rule (green)?
-// A library of derivation rules for the key stems (je / nous / ils / futur / passé simple /
-// participe passé).  The first rule that reproduces the real stem makes the form green
-// (derived), when no rule fits the form is red (learn by heart).
-function stems(n) {
-  const o = v[n];
-  const pr = o["présent"];
-  if (!pr) return null;
-  const je = pr[0];
-  const cls = /e$/.test(je) && pr[1] === je + "s" ? "e" : "s";
-  const J = cls === "e" ? je.replace(/e$/, "") : je.replace(/[sx]$/, "");
-  return {
-    inf: strip(n), J,
-    N: pr[3].replace(/ons$/, ""), P: pr[5].replace(/ent$/, ""),
-    F: (o["futur simple"] || [""])[0].replace(/ai$/, ""),
-    PP: o["participe passé"], PS: (o["passé simple"] || [])[0],
-  };
-}
-const ç = (s) => s.replace(/c(oi|u)$/, "ç$1");
-const RULES = {
-  N: [
-    ["strip", (i) => i.replace(/(oir|ir|re|er)$/, "")],
-    ["iss", (i) => (/[iï]r$/.test(i) ? i.replace(/r$/, "ss") : /ire$/.test(i) ? i.replace(/re$/, "ss") : null)],
-    ["s", (i) => (/re$/.test(i) ? i.replace(/re$/, "s") : null)],
-    ["ign", (i) => (/[aeo]indre$/.test(i) ? i.replace(/ndre$/, "gn") : null)],
-    ["aiss", (i) => (/[ao]ître$/.test(i) ? i.replace(/ître$/, "iss") : null)],
-    ["y", (i) => { const b = i.replace(/re?$/, ""); return /[oua]i$/.test(b) ? b.replace(/i$/, "y") : null; }],
-    ["scriv", (i) => (/crire$/.test(i) ? i.replace(/crire$/, "criv") : null)],
-    ["dre-n", (i) => (/dre$/.test(i) ? i.replace(/dre$/, "") : null)],
-  ],
-  J: [
-    ["=N", (c) => c.N],
-    ["N-1", (c) => c.N.slice(0, -1)],
-    ["inf-dre", (c) => c.inf.replace(/dre$/, "")],
-    ["inf-re", (c) => c.inf.replace(/re$/, "")],
-    ["aître", (c) => (/aître$/.test(c.inf) ? c.inf.replace(/aître$/, "ai") : /oître$/.test(c.inf) ? c.inf.replace(/oître$/, "oî") : null)],
-    ["y→i", (c) => (/y$/.test(c.N) ? c.N.replace(/y$/, "i") : null)],
-    ["ev→oi", (c) => (/ev$/.test(c.N) ? ç(c.N.replace(/ev$/, "oi")) : null)],
-    ["en→ien", (c) => (/en$/.test(c.N) ? c.N.replace(/en$/, "ien") : null)],
-    ["ou→eu", (c) => (/ou[vl]$/.test(c.N) ? c.N.replace(/ou[vl]$/, "eu") : null)],
-    ["l→u", (c) => (/l$/.test(c.N) ? c.N.replace(/l$/, "u") : null)],
-    ["oudre", (c) => (/oudre$/.test(c.inf) ? c.inf.replace(/oudre$/, "ou") : null)],
-    ["iss-", (c) => (/ss$/.test(c.N) ? c.N.replace(/ss$/, "").replace(/ï$/, "i") : null)],
-  ],
-  P: [
-    ["=N", (c) => c.N], ["=J", (c) => c.J], ["J+n", (c) => c.J + "n"], ["N+n", (c) => c.N + "n"],
-    ["J+v", (c) => c.J + "v"], ["J+l", (c) => c.J + "l"],
-  ],
-  F: [
-    ["inf", (c) => c.inf.replace(/e$/, "")],
-    ["-oir+r", (c) => (/oir$/.test(c.inf) ? c.inf.replace(/oir$/, "r") : null)],
-    ["J+dr", (c) => c.J + "dr"],
-    ["N+r", (c) => c.N + "r"],
-    ["N+er", (c) => c.N + "er"],
-    ["oy→err", (c) => (/oy$/.test(c.N) ? c.N.replace(/oy$/, "err") : null)],
-  ],
-  PP: [
-    ["-ir→i", (c) => (/ir$/.test(c.inf) ? c.inf.replace(/r$/, "") : null)],
-    ["-er→é", (c) => (/er$/.test(c.inf) ? c.inf.replace(/er$/, "é") : null)],
-    ["-re→u", (c) => (/re$/.test(c.inf) && !/[iu]re$/.test(c.inf) ? c.inf.replace(/re$/, "u") : null)],
-    ["-ire,-ure→i,u", (c) => (/[iu]re$/.test(c.inf) ? c.inf.replace(/re$/, "") : null)],
-    ["-ir→u", (c) => (/ir$/.test(c.inf) ? c.inf.replace(/ir$/, "u") : null)],
-    ["-oir→u", (c) => (/oir$/.test(c.inf) ? c.inf.replace(/oir$/, "u") : null)],
-    ["-cevoir→çu", (c) => (/cevoir$/.test(c.inf) ? c.inf.replace(/cevoir$/, "çu") : null)],
-    ["-re→t", (c) => (/re$/.test(c.inf) ? c.inf.replace(/re$/, "t") : null)],
-    ["-dre→t", (c) => (/dre$/.test(c.inf) ? c.inf.replace(/dre$/, "t") : null)],
-    ["N+u", (c) => c.N + "u"],
-    ["-aître→u", (c) => (/aître$/.test(c.inf) ? c.inf.replace(/aître$/, "u") : null)],
-    ["-rir→ert", (c) => (/rir$/.test(c.inf) ? c.inf.replace(/rir$/, "ert") : null)],
-  ],
-  PS: [
-    ["N+is", (c) => c.N + "is"],
-    ["PP+s", (c) => (/[ui]$/.test(c.PP) ? c.PP + "s" : /û$/.test(c.PP) ? c.PP.replace(/û$/, "u") + "s" : null)],
-    ["=PP", (c) => (/is$/.test(c.PP) ? c.PP : null)],
-    ["it→is", (c) => (/it$/.test(c.PP) ? c.PP.replace(/it$/, "is") : null)],
-    ["N+ai", (c) => c.N + "ai"],
-    ["enir→ins", (c) => (/enir$/.test(c.inf) ? c.inf.replace(/enir$/, "ins") : null)],
-  ],
-};
-// which rule (if any) reproduces each key stem of a root: { J, N, P, F, PP, PS } -> rule id or null
-function ruleOf(root) {
-  const s = stems(root);
-  const res = {};
-  res.N = (RULES.N.find(([, f]) => f(s.inf) === s.N) || [])[0] || null;
-  const c = { inf: s.inf, N: s.N, J: s.J, P: s.P, F: s.F, PP: s.PP, PS: s.PS };
-  for (const fld of ["J", "P", "F", "PP", "PS"]) {
-    res[fld] = null;
-    for (const [rid, f] of RULES[fld]) {
-      let r;
-      try { r = f(c); } catch (e) { r = null; }
-      if (r != null && r === c[fld]) { res[fld] = rid; break; }
-    }
-  }
-  return res;
-}
-// the cell of a shown form -> the key stem whose rule decides its colour
-const CELL_FIELD = { "p:0": "J", "p:3": "N", "p:5": "P", "f:0": "F", "ps:0": "PS", "ppa:0": "PP" };
-
-// ---------------------------------------------------------------- the rebuilding engine
-const IMP_END = ["ais", "ais", "ait", "ions", "iez", "aient"];
-const FUT_END = ["ai", "as", "a", "ons", "ez", "ont"];
-const circ = (s) => s.replace(/([aiu])([^aiu]*)$/, (m, a, rest) => ({ a: "â", i: "î", u: "û" }[a]) + rest);
-function psType(psJe, inf) {
-  if (/ai$/.test(psJe)) return [psJe.slice(0, -2), ["ai", "as", "a", "âmes", "âtes", "èrent"]];
-  if (/ins$/.test(psJe) && /enir$/.test(inf)) return [psJe.slice(0, -3), ["ins", "ins", "int", "înmes", "întes", "inrent"]];
-  if (/is$/.test(psJe)) return [psJe.slice(0, -2), ["is", "is", "it", "îmes", "îtes", "irent"]];
-  if (/us$/.test(psJe)) return [psJe.slice(0, -2), ["us", "us", "ut", "ûmes", "ûtes", "urent"]];
-  return null;
-}
-function subjImparfait(psTu) {
-  const base = psTu.slice(0, -1);
-  return [psTu + "se", psTu + "ses", circ(base) + "t", psTu + "sions", psTu + "siez", psTu + "sent"];
-}
-const isDefective = (r) => { const p = v[r]["présent"]; return !p || p.some((x) => !x); };
-// the présent of a defective verb, but only when its "ils" form exists (it gives the stem of the subjonctif)
-const pr0 = (o) => (o["présent"] && o["présent"][5] ? o["présent"] : null);
-
-const TENSE_LABEL = { p: "présent", f: "futur", ps: "passé simple", ppa: "participe passé", i: "imparfait", c: "conditionnel", s: "subjonctif", si: "subj. imparfait", im: "impératif", ppr: "participe présent" };
-const ORDER = { p: 0, f: 1, ppa: 2, i: 3, c: 4, s: 5, im: 6, ppr: 7, ps: 8, si: 9 };
-
-// returns { chips, stat } for a family root
-function analyze(r) {
-  const o = v[r], inf = strip(r), refl = isRefl(r);
-  const chips = [];
-  const stat = { hidden: [], extras: [], nousFromInf: false };
-  // force = the form replaces a whole tense that cannot be rebuilt: always red
-  const push = (k, idx, text, cells, force) => { const c = { k, idx, text, cells, force: !!force, red: true }; chips.push(c); return c; };
-
-  if (isDefective(r)) {
-    stat.defective = true;
-    const first = (arr) => (arr || []).map((f, i) => [i, f]).filter((x) => x[1]);
-    for (const [k, key] of [["p", "présent"], ["f", "futur simple"], ["ps", "passé simple"]]) {
-      const fs2 = first(o[key]).slice(0, 2);
-      fs2.forEach(([i, f]) => push(k, i, lab(i, f, refl), [k + ":" + i]));
-    }
-    if (o["participe passé"]) push("ppa", 0, o["participe passé"], ["ppa:0"]);
-    // the other tenses are checked against the general rules, with the persons the verb has
-    // (the stem of "nous" does not exist, so the infinitive gives it); what does not follow is shown
-    const stemInf = inf.replace(/(oir|ir|re|er)$/, "");
-    const have = (key) => (o[key] || []).map((f, i) => [i, f]).filter((x) => x[1]);
-    const rule = (k, key, pred, que) => {
-      for (const [i, f] of have(key)) {
-        const p = pred(i);
-        if (p !== f) { push(k, i, lab(i, f, refl, que), [k + ":" + i]); stat.extras.push(TENSE_LABEL[k]); }
-      }
-    };
-    const futStem = (i) => (o["futur simple"] || [])[i] ? o["futur simple"][i].slice(0, -FUT_END[i].length) : null;
-    const ilsStem = pr0(o) ? pr0(o)[5].replace(/ent$/, "") : null;
-    rule("i", "imparfait", (i) => stemInf + IMP_END[i]);
-    rule("c", "conditionnel présent", (i) => (futStem(i) != null ? futStem(i) + IMP_END[i] : null));
-    rule("s", "subjonctif présent", (i) => (ilsStem != null ? ilsStem : stemInf) + ["e", "es", "e", "ions", "iez", "ent"][i], true);
-    const psArr = o["passé simple"] || [];
-    // from the passé simple: il fallut -> qu’il fallût, ils échurent -> qu’ils échussent
-    rule("si", "subjonctif imparfait", (i) => (i === 2 && psArr[2] ? circ(psArr[2].slice(0, -1)) + "t" : i === 5 && /rent$/.test(psArr[5] || "") ? psArr[5].slice(0, -4) + "ssent" : null), true);
-    if (o["participe présent"] && o["participe présent"] !== stemInf + "ant") push("ppr", 0, o["participe présent"], ["ppr:0"]);
-    if (o.imperatif && o.imperatif.some((x) => x)) o.imperatif.forEach((f, i) => { if (f) push("im", i, f, ["im:" + i]); });
-    chips.sort((a, b) => ORDER[a.k] - ORDER[b.k] || a.idx - b.idx);
-    return { chips, stat };
-  }
-
-  const pr = o["présent"], je = pr[0];
-  const cls = /e$/.test(je) && pr[1] === je + "s" ? "e" : "s";
-  stat.cls = cls;
-  push("p", 0, lab(0, je, refl), ["p:0"]);
-
-  // nous: hidden when it is "je" with -ons instead of -s/-x/-e (je rends -> rendons), or the
-  // infinitive without -er/-ir/-re/-oir plus -ons (partir -> partons, tenir -> tenons)
-  const nousFromJe = je.replace(/[sxe]$/, "") + "ons";
-  const nousFromInf = inf.replace(/(oir|ir|re|er)$/, "") + "ons";
-  if (pr[3] === nousFromJe) stat.hidden.push("nous");
-  else if (pr[3] === nousFromInf) stat.hidden.push("nous (от инфинитива)");
-  else push("p", 3, lab(3, pr[3], refl), ["p:3"]);
-  // ils
-  if (pr[5] === pr[3].replace(/ons$/, "ent")) stat.hidden.push("ils");
-  else push("p", 5, lab(5, pr[5], refl), ["p:5"]);
-  // futur
-  const fut = o["futur simple"];
-  if (fut) {
-    if (fut[0] === inf.replace(/e$/, "") + "ai") stat.hidden.push("futur");
-    else push("f", 0, lab(0, fut[0], refl), ["f:0"]);
-  }
-  // passé simple, participe passé
-  const ps = o["passé simple"];
-  if (ps && ps[0]) push("ps", 0, lab(0, ps[0], refl), ["ps:0"]);
-  if (o["participe passé"]) push("ppa", 0, o["participe passé"], ["ppa:0"]);
-
-  // ---- extra forms: rebuild every tense from the shown/derived stems and compare with the data
-  const N = pr[3].replace(/ons$/, ""), P = pr[5].replace(/ent$/, "");
-  const base = je.replace(/[sx]$/, "");
-  const predTu = cls === "e" ? je + "s" : je;
-  const predIl = cls === "e" ? je : /[dtc]$/.test(base) ? base : base + "t";
-  const predVous = N + "ez";
-  for (const [i, pred] of [[1, predTu], [2, predIl], [4, predVous]]) {
-    if (pr[i] !== pred) {
-      const chip = push("p", i, lab(i, pr[i], refl), ["p:" + i]);
-      // il connaît, il plaît: the circumflex is a regular spelling rule, not a form to learn
-      if (i === 2 && pr[2] === base.replace(/i$/, "î").replace(/o$/, "ô") + "t") chip.red = false;
-      stat.extras.push(PERS[i]);
-    }
-  }
-  // generic: a tense is rebuilt with a stem taken from the shown positions S (candidates, shortest first)
-  const tense = (k, key, gens, showLabel) => {
-    const act = o[key];
-    if (!act || act.some((x) => !x)) return;
-    for (const S of gens.cands) {
-      if (eq(gens.gen(S), act)) {
-        S.forEach((i) => push(k, i, lab(i, act[i], refl, k === "s" || k === "si"), [k + ":" + i]));
-        if (S.length) stat.extras.push(showLabel);
-        return;
-      }
-    }
-    // cannot be rebuilt: the whole tense has to be learned
-    act.forEach((f, i) => push(k, i, lab(i, f, refl, k === "s" || k === "si"), [k + ":" + i]));
-    stat.extras.push(showLabel + " (вся форма)");
-  };
-  // futur: the 6 forms must all come from the stem of "je" (shown or taken from the infinitive)
-  if (fut && !eq(FUT_END.map((e) => fut[0].replace(/ai$/, "") + e), fut)) {
-    for (let a = chips.length - 1; a >= 0; a--) if (chips[a].k === "f") chips.splice(a, 1);
-    fut.forEach((f, i) => push("f", i, lab(i, f, refl), ["f:" + i], true));
-    stat.extras.push("futur (вся форма)");
-  }
-  tense("i", "imparfait", {
-    cands: [[], [0]],
-    gen: (S) => { const st = S.length ? o.imparfait[0].replace(/ais$/, "") : N; return IMP_END.map((e) => st + e); },
-  }, "imparfait");
-  tense("c", "conditionnel présent", {
-    cands: [[], [0]],
-    gen: (S) => { const st = S.length ? o["conditionnel présent"][0].replace(/ais$/, "") : fut ? fut[0].replace(/ai$/, "") : ""; return IMP_END.map((e) => st + e); },
-  }, "conditionnel");
-  tense("s", "subjonctif présent", {
-    cands: [[], [0], [3], [0, 3]],
-    gen: (S) => {
-      const a = o["subjonctif présent"];
-      const U = S.includes(0) ? a[0].replace(/e$/, "") : P, UN = S.includes(3) ? a[3].replace(/ions$/, "") : N;
-      return [U + "e", U + "es", U + "e", UN + "ions", UN + "iez", U + "ent"];
-    },
-  }, "subjonctif");
-  // impératif: = présent (tu without -s after -e verbs); the differing positions are shown
-  if (o.imperatif && o.imperatif.every((x) => x)) {
-    const act = o.imperatif, pred = [cls === "e" ? je : pr[1], pr[3], pr[4]];
-    act.forEach((f, i) => { if (f !== pred[i]) { push("im", i, f, ["im:" + i]); } });
-    if (!eq(act, pred)) stat.extras.push("impératif");
-  }
-  // participe présent
-  if (o["participe présent"] && o["participe présent"] !== N + "ant") { push("ppr", 0, o["participe présent"], ["ppr:0"]); stat.extras.push("participe présent"); }
-  // passé simple: whole tense by type
-  if (ps && ps.every((x) => x)) {
-    const t = psType(ps[0], inf);
-    if (!t || !eq(t[1].map((e) => t[0] + e), ps)) {
-      for (let a = chips.length - 1; a >= 0; a--) if (chips[a].k === "ps") chips.splice(a, 1);
-      ps.forEach((f, i) => push("ps", i, lab(i, f, refl), ["ps:" + i], true));
-      stat.extras.push("passé simple (вся форма)");
-    }
-    const si = o["subjonctif imparfait"];
-    if (si && si.every((x) => x) && !eq(subjImparfait(ps[1]), si)) {
-      si.forEach((f, i) => push("si", i, lab(i, f, refl, true), ["si:" + i]));
-      stat.extras.push("subj. imparfait (вся форма)");
-    }
-  }
-  // colour: red = no rule reproduces the form (learn by heart); green = it follows a rule
-  const rules = ruleOf(r);
-  for (const c of chips) {
-    const fld = c.cells.length === 1 && !c.force ? CELL_FIELD[c.cells[0]] : null;
-    if (fld && rules[fld]) c.red = false;
-  }
-  chips.sort((a, b) => ORDER[a.k] - ORDER[b.k] || a.idx - b.idx);
-  return { chips, stat };
-}
+// ---------------------------------------------------------------- the regular verbs (the first section)
+// Two model verbs - the 1st group (parler) and the 2nd group (finir) - go through the same engine as
+// the irregular ones, so they show the same key forms: for the regular verbs all of them follow a rule.
+// They are added to `v` only now: the families, the frequency set and the counters above stay as they were.
+const conjER = (s) => ({
+  "présent": ["e", "es", "e", "ons", "ez", "ent"].map((e) => s + e),
+  "imparfait": ["ais", "ais", "ait", "ions", "iez", "aient"].map((e) => s + e),
+  "passé simple": ["ai", "as", "a", "âmes", "âtes", "èrent"].map((e) => s + e),
+  "futur simple": ["erai", "eras", "era", "erons", "erez", "eront"].map((e) => s + e),
+  "conditionnel présent": ["erais", "erais", "erait", "erions", "eriez", "eraient"].map((e) => s + e),
+  "subjonctif présent": ["e", "es", "e", "ions", "iez", "ent"].map((e) => s + e),
+  "subjonctif imparfait": ["asse", "asses", "ât", "assions", "assiez", "assent"].map((e) => s + e),
+  imperatif: ["e", "ons", "ez"].map((e) => s + e),
+  "participe présent": s + "ant",
+  "participe passé": s + "é",
+});
+const conjIR = (s) => ({
+  "présent": ["is", "is", "it", "issons", "issez", "issent"].map((e) => s + e),
+  "imparfait": ["issais", "issais", "issait", "issions", "issiez", "issaient"].map((e) => s + e),
+  "passé simple": ["is", "is", "it", "îmes", "îtes", "irent"].map((e) => s + e),
+  "futur simple": ["irai", "iras", "ira", "irons", "irez", "iront"].map((e) => s + e),
+  "conditionnel présent": ["irais", "irais", "irait", "irions", "iriez", "iraient"].map((e) => s + e),
+  "subjonctif présent": ["isse", "isses", "isse", "issions", "issiez", "issent"].map((e) => s + e),
+  "subjonctif imparfait": ["isse", "isses", "ît", "issions", "issiez", "issent"].map((e) => s + e),
+  imperatif: ["is", "issons", "issez"].map((e) => s + e),
+  "participe présent": s + "issant",
+  "participe passé": s + "i",
+});
+const REGULAR_MODELS = { parler: conjER("parl"), finir: conjIR("fin") };
+Object.assign(v, REGULAR_MODELS);
+Object.assign(RU, { parler: "говорить", finir: "заканчивать" });
+for (const m of Object.keys(REGULAR_MODELS)) { members[m] = [m]; freqSet.add(m); }
 
 // ---------------------------------------------------------------- groups
 const GROUPS = [
+  { id: "regular", title: "Правильные глаголы: 1-я группа (parler), 2-я группа (finir)", blurb: "Для сравнения: так выглядят глаголы, спрягающиеся по общим правилам, — всё в них выводится, запоминать нечего. 1-я группа (-er) — большинство французских глаголов: je parle, nous parlons, ils parlent; futur от инфинитива (je parlerai). 2-я группа (-ir): je finis, nous finissons, ils finissent. Неправильные глаголы ниже отличаются от них отдельными формами.",
+    roots: ["parler", "finir"] },
+  { id: "total", title: "Полные исключения: être, avoir, aller, faire", blurb: "Не сводятся к общим правилам: проще выучить спряжение наизусть целиком.",
+    roots: [...FULL_CONJUGATION_ROOTS] },
   { id: "dre", title: "-dre, -re: rendre, mettre, battre, prendre, rompre…", blurb: "Одна основа на все формы (je rends, nous rendons, ils rendent), futur совпадает с инфинитивом. Нужно запомнить причастие и passé simple; у mettre, battre основа с -tt-, у prendre — pren-/prenn-.",
     roots: ["tendre", "rendre", "fendre", "descendre", "pendre", "vendre", "épandre", "fondre", "pondre", "tondre", "perdre", "mordre", "tordre", "rompre", "battre", "mettre", "prendre", "foutre"] },
   { id: "indre", title: "-aindre, -eindre, -oindre: craindre, peindre, joindre; vaincre", blurb: "В nous/ils появляется -gn- (je crains, nous craignons); у vaincre — vainqu- перед гласной.",
@@ -474,19 +179,17 @@ const GROUPS = [
     roots: ["croire", "fuir", "traire", "braire", "voir", "prévoir", "pourvoir", "choir", "déchoir", "surseoir", "asseoir", "ouîr", "ouïr", "envoyer"] },
   { id: "misc", title: "-clure, -oudre, boire, rire, coudre, frire…", blurb: "Небольшие отдельные группы со своими основами (coudre — cous-, moudre — moul-, résoudre — résolv-, boire — buv-).",
     roots: ["conclure", "exclure", "inclure", "occlure", "rire", "coudre", "moudre", "résoudre", "absoudre", "dissoudre", "boire", "clore", "éclore", "frire"] },
-  { id: "total", title: "Полные исключения: être, avoir, aller, faire", blurb: "Не сводятся к общим правилам: проще выучить спряжение наизусть целиком.",
-    roots: ["être", "avoir", "aller", "faire"] },
   { id: "def", title: "Дефектные глаголы: только 3-е лицо или нет части времён", blurb: "Для чтения достаточно узнавать формы.",
     roots: ["falloir", "pleuvoir", "seoir", "advenir", "échoir", "gésir", "faillir"] },
 ];
 
 // ---------------------------------------------------------------- analysis
 const A = {};
-for (const r of roots) { if (v[r]["présent"]) A[r] = analyze(r); }
+for (const r of [...roots, ...Object.keys(REGULAR_MODELS)]) { if (v[r]["présent"]) A[r] = analyze(r); }
 // the roots whose présent is conjugated like the 1st group form their own group
 const e1 = GROUPS.find((g) => g.id === "e1");
 for (const g of GROUPS) {
-  if (g === e1 || ["total", "def"].includes(g.id)) continue;
+  if (g === e1 || ["regular", "total", "def"].includes(g.id)) continue;
   g.roots = g.roots.filter((r) => { if (A[r] && A[r].stat.cls === "e") { e1.roots.push(r); return false; } return true; });
 }
 // roots that are not listed anywhere: e-class ones go to e1, the rest to "Прочие"
@@ -497,7 +200,7 @@ const missing2 = missing.filter((r) => A[r].stat.cls !== "e");
 if (missing2.length) { console.warn("UNASSIGNED roots:", missing2.join(", ")); GROUPS.push({ id: "other", title: "Прочие", blurb: "", roots: missing2 }); }
 const seen = new Set();
 for (const g of GROUPS) {
-  g.roots = g.roots.filter((r) => roots.includes(r) && A[r]);
+  g.roots = g.roots.filter((r) => (roots.includes(r) || r in REGULAR_MODELS) && A[r]);
   for (const r of g.roots) { if (seen.has(r)) throw new Error("root in two groups: " + r); seen.add(r); }
 }
 
@@ -532,7 +235,7 @@ function rowHTML(r) {
   const q = members[r].map((m) => m + " " + (RU[m] || "")).join(" ").toLowerCase();
   // cells to colour in the full conjugation: red ones as they are, green ones with a "g!" prefix
   const mask = full ? "" : a.chips.flatMap((c) => c.cells.map((x) => (c.red ? x : "g!" + x))).join(" ");
-  const note = a.stat.cls === "e" ? `<span class="tag">présent как 1-я группа</span>` : a.stat.defective ? `<span class="tag">дефектный</span>` : "";
+  const note = r in REGULAR_MODELS ? "" : a.stat.cls === "e" ? `<span class="tag">présent как 1-я группа</span>` : a.stat.defective ? `<span class="tag">дефектный</span>` : "";
   return `<tr class="row${anyFreq ? " anyf" : ""}" data-root="${esc(r)}" data-mask="${esc(mask)}" data-q="${esc(q)}">` +
     `<td class="vn"><a class="m root${rootFreq ? " f1" : ""}" data-v="${esc(r)}">${esc(strip(r))}</a><div class="ru">${esc(RU[r] || "")}</div>${note}${memHTML}</td>` +
     `<td class="chips">${full ? `<span class="small">спряжение целиком — нажмите на строку</span>` : a.chips.map(chipHTML).join("")}</td></tr>` +
@@ -546,7 +249,7 @@ const groupsHTML = GROUPS.filter((g) => g.roots.length).map((g) => {
 // compact conjugation data for the whole dictionary
 const KEYMAP = { p: "présent", i: "imparfait", ps: "passé simple", f: "futur simple", c: "conditionnel présent", s: "subjonctif présent", si: "subjonctif imparfait", im: "imperatif" };
 const VD = {};
-for (const n of names) {
+for (const n of [...names, ...Object.keys(REGULAR_MODELS)]) {
   const o = v[n], d = {};
   for (const [k, key] of Object.entries(KEYMAP)) if (o[key] && o[key].some((x) => x)) d[k] = o[key];
   if (o["participe présent"]) d.ppr = o["participe présent"];
@@ -604,7 +307,7 @@ const pageJS = `
 var V=${JSON.stringify(VD)};
 var PERS=["je","tu","il","nous","vous","ils"],REFL=["me","te","se","nous","vous","se"];
 var COLS=[["p","présent"],["i","imparfait"],["f","futur"],["c","conditionnel"],["s","subjonctif présent"],["im","impératif"],["ps","passé simple"],["si","subjonctif imparfait"]];
-var VOW=/^[aeiouyhâàéèêëîïôöûüœæ]/i;
+var VOW=/^(?!ha[iï])[aeiouyhâàéèêëîïôöûüœæ]/i;
 function cell(d,i,f){ if(!d.r) return f; var rp=REFL[i]; if((rp==="me"||rp==="te"||rp==="se")&&VOW.test(f)) rp=rp.slice(0,-1)+"’"; else rp+=" "; return rp+f; }
 // ---- speech: a button next to a tense says all its forms in one go (one utterance, a pause after each form)
 var HAS_TTS=!!(window.speechSynthesis&&window.SpeechSynthesisUtterance), frVoice=null;

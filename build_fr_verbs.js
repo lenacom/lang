@@ -1,4 +1,5 @@
 const fs = require("fs");
+const { keyFormsTable } = require("./verb_key_forms.js");
 
 const SRC = "./src";
 const DEST = "./dest";
@@ -52,6 +53,8 @@ function vowelNounGenders() {
 }
 
 let content = `const irregularVerbs = ${JSON.stringify(irregularVerbs)};`;
+content += "\r\n";
+content += `const irregularKeyForms = ${JSON.stringify(keyFormsTable(irregularVerbs))};`;
 content += "\r\n";
 content += `const vowelNounGenders = ${JSON.stringify(vowelNounGenders())};`;
 content += "\r\n";

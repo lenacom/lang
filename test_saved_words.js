@@ -430,5 +430,39 @@ check("speech: ... and is said when it is over",
 vm.runInContext("loadVoices()", w.world);
 check("speech: late voices - no second wake-up", w.spoken.length, 3);
 
+// ---- the word in the helper panel: a noun is written like in the chapter ----
+// (its gender colour, only the ending that points to the gender in bold)
+{
+  const panel = (text, genderCode, pos) =>
+    fn("getTranslationHTML")([{ text, ts: "", tr: [{ text: "x" }], gen: genderCode ? { code: genderCode } : undefined, pos: { code: pos } }]);
+  const noun = panel("entrée", "f", "noun");
+  check("panel noun: the ending in bold, the rest not", noun.includes('<span class="f">entr<b>ée</b></span>'), true);
+  check("panel noun: the whole word is not bold", noun.includes('<b class="f">'), false);
+  check("panel noun: the gender letter stays", noun.includes('<span class="f">f</span>'), true);
+  const exception = panel("musée", "m", "noun");
+  check("panel noun: an exception (-ée but masculine) has no bold ending",
+    exception.includes('<span class="m">musée</span>'), true);
+  check("panel word: a verb stays bold as a whole", panel("vendre", null, "vrb").includes("<b>vendre</b>"), true);
+}
+
+// ---- the key forms of an irregular verb, in the helper and in the study dialog ----
+{
+  sandbox.irregularKeyForms = {
+    tenir: [["présent", "je tiens", 0], ["participe passé", "tenu", 1]],
+  };
+  const block = fn("keyFormsHTML")("tenir", "irregular");
+  check("key forms: the block is there", block.includes("Ключевые формы"), true);
+  check("key forms: a form with its tense",
+    block.includes(">présent</div><span") && block.includes(">je tiens</span>"), true);
+  check("key forms: green for a rule, red for a form to learn",
+    [block.includes("#4f9a58"), block.includes("#c25b5b")], [true, true]);
+  check("key forms: not for a regular verb", fn("keyFormsHTML")("tenir", "regular"), "");
+  check("key forms: not for a verb without them", fn("keyFormsHTML")("être", "irregular"), "");
+  check("elision: j’ai, s’asseoir, but none before the aspirated h of haïr",
+    ["ai", "asseoir", "hais", "haïssons", "parle"].map((it) => fn("startsWithVowel")(it)), [true, true, false, false, false]);
+  delete sandbox.irregularKeyForms;
+  check("key forms: no table at all - no block", fn("keyFormsHTML")("tenir", "irregular"), "");
+}
+
 console.log(failed ? `\n${failed} test(s) FAILED` : "all saved-words tests passed");
 process.exit(failed ? 1 : 0);

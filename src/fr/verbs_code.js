@@ -1637,8 +1637,14 @@ function getTranslationHTML(data) {
       const genderClass =
         gen?.code === "m" ? "m" : gen?.code === "f" ? "f" : null;
       const irregular = pos?.code === "vrb" && isIrregularVerb(text);
+      // a noun is written like in the chapter and in the study dialog: in its
+      // gender colour, only the ending that points to that gender in bold (the
+      // whole word in bold would hide it); any other word is bold as a whole
+      const wordHTML = genderClass
+        ? `<span class="${genderClass}">${boldNounEnding(text, genderClass)}</span>`
+        : `<b>${text}${irregular ? "*" : ""}</b>`;
       const result = [
-        `<b${genderClass ? ` class="${genderClass}"` : ""}>${text}${irregular ? "*" : ""}</b>`,
+        wordHTML,
         genderClass
           ? `<span class="${genderClass}">${gen.code}</span>`
           : gen?.code,
@@ -1826,12 +1832,35 @@ function loadVoices() {
 loadVoices();
 speechSynthesis.addEventListener("voiceschanged", loadVoices);
 
+// whether "je" / "se" elide before `text` (j'ai, s'asseoir). The h of haïr
+// (je hais, ils haïssent, se haïr) is aspirated: no elision
 function startsWithVowel(text) {
-  return "haeéêioôuy".includes(text.at(0));
+  return "haeéêioôuy".includes(text.at(0)) && !/^ha[iï]/i.test(text);
 }
 
 function participleAgreementMatches(form, text) {
   return ["", "e", "s", "es"].some((agreement) => form + agreement === text);
+}
+
+// The key forms of an irregular verb (irregularKeyForms, built by build_fr_verbs.js
+// - the same ones as on the learning page fr_irregular_verbs_stems.html): the few
+// forms to memorise, the others are rebuilt by the general rules. A form that
+// follows no rule is red (learn it by heart), one that follows a rule is green.
+// "" when the verb has none (a regular verb; être, avoir, aller, faire - those
+// are learnt whole)
+function keyFormsHTML(infinitive, type) {
+  if (type !== "irregular" || typeof irregularKeyForms === "undefined") return "";
+  const forms = irregularKeyForms[infinitive];
+  if (!forms?.length) return "";
+  const pill = (red) =>
+    `display: inline-block; padding: 0 0.31rem; border-radius: 0.31rem; border: 1px solid ${red ? "#c25b5b" : "#4f9a58"}; color: ${red ? "#ff9a9a" : "#a5dba9"}; background-color: ${red ? "#4a1f1f" : "#1f3d24"};${red ? " font-weight: bold;" : ""}`;
+  const items = forms
+    .map(
+      ([tense, text, red]) =>
+        `<div style="margin: 0 0.63rem 0.31rem 0;"><div style="font-size: 0.75rem; opacity: 0.7;">${tense}</div><span style="${pill(red)}">${escHtml(text)}</span></div>`,
+    )
+    .join("");
+  return `<div style="margin: 0.31rem 0 0.63rem 0;"><div style="font-size: 0.85rem; opacity: 0.85;">Ключевые формы: <span style="color: #ff9a9a;">красные</span> - запомнить, <span style="color: #a5dba9;">зелёные</span> - по правилу</div><div style="display: flex; flex-wrap: wrap; align-items: flex-end;">${items}</div></div>`;
 }
 
 function getConjugationHTML(text, data, { showToggle = true } = {}) {
@@ -1885,6 +1914,7 @@ function getConjugationHTML(text, data, { showToggle = true } = {}) {
       ${infinitive + (type === "irregular" ? "*" : "")}
       ${showToggle ? `<button style="border-radius:0.31rem; padding:0.31rem; margin:0;" class="${prefix("conjugation")}" onClick="${onClick}">Меньше</button>` : ""}
       </div>
+      ${keyFormsHTML(infinitive, type)}
       ${tensesHTML.join("")}`;
     })
     .join("<hr/>")
