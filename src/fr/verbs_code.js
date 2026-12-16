@@ -1860,7 +1860,7 @@ function keyFormsHTML(infinitive, type) {
         `<div style="margin: 0 0.63rem 0.31rem 0;"><div style="font-size: 0.75rem; opacity: 0.7;">${tense}</div><span style="${pill(red)}">${escHtml(text)}</span></div>`,
     )
     .join("");
-  return `<div style="margin: 0.31rem 0 0.63rem 0;"><div style="font-size: 0.85rem; opacity: 0.85;">Ключевые формы: <span style="color: #ff9a9a;">красные</span> - запомнить, <span style="color: #a5dba9;">зелёные</span> - по правилу</div><div style="display: flex; flex-wrap: wrap; align-items: flex-end;">${items}</div></div>`;
+  return `<div style="display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0.31rem 0 0.63rem 0;">${items}</div>`;
 }
 
 function getConjugationHTML(text, data, { showToggle = true } = {}) {

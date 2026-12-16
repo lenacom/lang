@@ -451,7 +451,8 @@ check("speech: late voices - no second wake-up", w.spoken.length, 3);
     tenir: [["présent", "je tiens", 0], ["participe passé", "tenu", 1]],
   };
   const block = fn("keyFormsHTML")("tenir", "irregular");
-  check("key forms: the block is there", block.includes("Ключевые формы"), true);
+  check("key forms: the block is there, with no description text",
+    [block !== "", block.includes("Ключевые"), block.includes("запомнить")], [true, false, false]);
   check("key forms: a form with its tense",
     block.includes(">présent</div><span") && block.includes(">je tiens</span>"), true);
   check("key forms: green for a rule, red for a form to learn",
