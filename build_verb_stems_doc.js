@@ -286,6 +286,7 @@ a.m{cursor:pointer;color:var(--giv);text-decoration:none}a.m:hover{text-decorati
 a.m.root{font-weight:700;font-size:17px}
 .ru{color:#444;font-size:14px}
 .mem{margin-top:4px;font-size:12.5px;line-height:1.5}.mem a.m{display:inline-block;margin:0 8px 0 0;white-space:nowrap}.mem small{color:var(--mut)}
+.hit{margin-top:4px;font-size:13px;color:#444;line-height:1.45}.hit b{color:var(--learn)}.hit:empty{display:none}
 .tag{display:inline-block;font-size:11.5px;color:#6d4c00;background:#fff3d6;border:1px solid #efd9a0;border-radius:5px;padding:0 6px;margin-top:2px}
 .cw{display:inline-block;margin:2px 12px 4px 0;vertical-align:top}.cw i{display:block;font-size:11px;color:var(--mut);font-style:normal}
 tr.det td{background:#fdfcf9;padding:10px 8px}
@@ -364,11 +365,52 @@ function conj(name,mask){
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
 var rows=[].slice.call(document.querySelectorAll("tr.row")), secs=[].slice.call(document.querySelectorAll("section.fam"));
 var mode="freq";
+// ---- search by a verb FORM: every form of every verb -> [verb, tense, person, the form as written]
+// (accents, case and a leading pronoun are ignored: "tiens", "Tiens", "tu tiens", "j’ai", "qu’il soit")
+function norm(s){ return s.toLowerCase().normalize("NFD").replace(new RegExp("[\\u0300-\\u036f]","g"),"").replace(/’/g,"'").replace(/œ/g,"oe").replace(/æ/g,"ae"); }
+function stripPron(q){
+  var re=/^(?:(?:que|je|tu|il|elle|on|nous|vous|ils|elles|me|te|se)\\s+|(?:qu'|j'|m'|t'|s'|l')\\s*)/, r=q;
+  while(re.test(r) && r.replace(re,"")) r=r.replace(re,"");
+  return r;
+}
+var FIDX={};
+function addForm(f,name,label,person){ var k=norm(f); (FIDX[k]=FIDX[k]||[]).push([name,label,person,f]); }
+Object.keys(V).forEach(function(name){
+  var d=V[name];
+  COLS.forEach(function(t){
+    var a=d[t[0]]; if(!a) return;
+    var pos= t[0]==="im" ? [1,3,4] : [0,1,2,3,4,5];
+    a.forEach(function(f,i){ if(f) addForm(f,name,t[1],PERS[pos[i]]); });
+  });
+  if(d.ppr) addForm(d.ppr,name,"participe présent","");
+  if(d.ppa) addForm(d.ppa,name,"participe passé","");
+});
+rows.forEach(function(r){
+  r._v=[].map.call(r.querySelectorAll("a.m"),function(a){ return a.getAttribute("data-v"); });
+  r._nq=norm(r.getAttribute("data-q"));
+  r._hit=document.createElement("div"); r._hit.className="hit"; r.querySelector("td.vn").appendChild(r._hit);
+});
+// the lines "tiens — tenir: présent (je, tu)" shown under a verb whose form was searched for
+function hitHTML(hits,verbs){
+  var by={}, order=[];
+  hits.forEach(function(h){
+    if(verbs.indexOf(h[0])<0) return;
+    var key=h[0]+"|"+h[3]; if(!by[key]){ by[key]={n:h[0],f:h[3],t:{},o:[]}; order.push(key); }
+    var b=by[key]; if(!b.t[h[1]]){ b.t[h[1]]=[]; b.o.push(h[1]); }
+    if(h[2]) b.t[h[1]].push(h[2]);
+  });
+  return order.map(function(k){ var b=by[k];
+    return '<div><b>'+esc(b.f)+'</b> — <a class="m" data-v="'+esc(b.n)+'">'+esc(b.n)+'</a>: '+b.o.map(function(l){ return esc(l)+(b.t[l].length?" ("+b.t[l].join(", ")+")":""); }).join("; ")+'</div>';
+  }).join("");
+}
 function apply(){
   var q=document.getElementById("q").value.trim().toLowerCase(), nf=0, nv=0;
+  var qn=norm(q), hits=qn ? FIDX[stripPron(qn)] || [] : [];
   document.body.className= mode==="freq" && !q ? "freq" : "";
   rows.forEach(function(r){
-    var show= q ? r.getAttribute("data-q").indexOf(q)>-1 : (mode==="all" || r.classList.contains("anyf"));
+    var hh= hits.length ? hitHTML(hits,r._v) : "";
+    r._hit.innerHTML=hh;
+    var show= q ? (r._nq.indexOf(qn)>-1 || !!hh) : (mode==="all" || r.classList.contains("anyf"));
     r.style.display= show ? "" : "none"; r.nextElementSibling.style.display= show ? "" : "none";
     r.setAttribute("data-nv", show ? ((q || mode==="all") ? r.querySelectorAll(".mem a").length+1 : r.querySelectorAll(".mem a.f1").length+(r.querySelector("a.root.f1")?1:0)) : 0);
     if(show){ nf++; nv+= +r.getAttribute("data-nv"); }
@@ -416,7 +458,7 @@ const html = `<!DOCTYPE html>
 <li>imparfait, conditionnel, subjonctif, impératif, participe présent, tu, il, vous — по общим правилам; в строке они появляются, только если от правила отступают.</li>
 </ul></div>
 <div class="bar"><div class="seg"><button data-m="freq" class="on">Самые частотные (~${FREQ_N})</button><button data-m="all">Все (${names.length})</button></div>
-<input id="q" placeholder="Поиск: глагол или перевод (например, comprendre, понимать)"><span id="cnt"></span></div>
+<input id="q" placeholder="Поиск: глагол, его форма или перевод (comprendre, tiens, понимать)"><span id="cnt"></span></div>
 ${groupsHTML}
 <p class="empty" id="empty">Ничего не найдено.</p>
 </div>
