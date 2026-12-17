@@ -863,6 +863,9 @@ function findArticleInfo(tokens, i, cache) {
     const following = followingWordOf(tokens, i, elisionMatch);
     mustBeNoun =
       NOUN_GUARANTEED_PREPOSITIONS.has(prevWord) ||
+      // "tout le peuple", "toute la ville", "tous les peuples": right after
+      // tout/toute/tous/toutes, le/la/les is the article, not an object pronoun
+      TOUT_FORMS.has(prevWord) ||
       (INFINITIVE_TAKING_PREPOSITIONS.has(prevWord) && !isInfinitiveLike(following, cache)) ||
       // an object pronoun is followed by a finite verb, an infinitive or a
       // present participle - never directly by a past participle (it goes

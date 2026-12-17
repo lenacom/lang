@@ -63,6 +63,9 @@ const CASES = [
   ["il dit: Vous n’êtes pas tous purs.", "il dit: Vous n’êtes pas tous purs.", "tous is a floating quantifier here, purs a predicate adjective - nothing to highlight"],
   ["Vous n’êtes pas tous _purs_", "Vous n’êtes pas tous _purs_", "same, with italic markers"],
   ["toutes choses ont été faites", `toutes ${f("choses")} ont été faites`, "tout* + a noun for sure still counts"],
+  ["Tout le peuple se faisant baptiser", `Tout le ${m("peuple")} se faisant baptiser`, "tout + le: the article, so the verb-ambiguous noun (peuple/peupler) counts"],
+  ["tout le peuple qui l’a entendu", `tout le ${m("peuple")} qui l’a entendu`, "same, inside a sentence"],
+  ["tous les peuples", `tous les ${m("peuples")}`, "tous + les, verb-ambiguous plural"],
   ["tous les hommes", `tous les ${m("hommes")}`, "tout* + article: the article does the work"],
   ["il prit le _pain_", `il prit le _${m("pain")}_`, "an italic _ marker stays outside the highlighted span"],
 
