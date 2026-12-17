@@ -1,4 +1,4 @@
-// Regression tests for the French noun-gender highlighter (src/fr/gender_highlight.js).
+﻿// Regression tests for the French noun-gender highlighter (src/fr/gender_highlight.js).
 //
 // Run from the project root:  node test_gender_highlight.js
 //
@@ -57,7 +57,7 @@ const CASES = [
   ["dans la Zorbanie", "dans la Zorbanie", "a made-up capitalized word is never highlighted"],
   ["le Très Haut", "le Très Haut", "the adverb Très must not be taken as a name after the article"],
 
-  ["de peur d’aller occuper la place", `de ${f("peur")} d’aller occuper la place`, "d’ + infinitive: 'aller' is a verb here, not the noun (only 'peur' is highlighted)"],
+  ["de peur d’aller occuper la place", `de ${f("peur")} d’aller occuper la ${f("place")}`, "d’ + infinitive: 'aller' is a verb here, not the noun (only 'peur' is highlighted)"],
   ["avoir été traité comme lui", "avoir été traité comme lui", "an infinitive-like word / participle after être is not a noun"],
 
   ["il dit: Vous n’êtes pas tous purs.", "il dit: Vous n’êtes pas tous purs.", "tous is a floating quantifier here, purs a predicate adjective - nothing to highlight"],
@@ -213,6 +213,31 @@ const CASES = [
   ["un _jeune_ homme", `un _jeune_ ${m("homme")}`, "same, with the italic markers"],
   ["il la porte", "il la porte", "porte is a finite form: pronoun + verb stays plain"],
   ["je la crains", "je la crains", "crains is a finite form: stays plain"],
+
+  // --- her report, 2026-12-17: no gender colour after "des" ---
+  ["des collecteurs d’impôts", `des ${m("collecteurs")} d’${m("impôts")}`, "a fused d’ is the preposition de: it ends the phrase, the noun behind it is its own phrase"],
+  ["un ami des collecteurs d’impôts et des gens", `un ${m("ami")} des ${m("collecteurs")} d’${m("impôts")} et des ${m("gens")}`, "same, inside a verse"],
+  ["des enchanteurs", `des ${m("enchanteurs")}`, "no gender in the dictionary and a plural article: the plain -eur form is masculine"],
+  ["des moqueurs", `des ${m("moqueurs")}`, "same family (moqueuse is a different word)"],
+  ["les trompeurs", `les ${m("trompeurs")}`, "same family"],
+  ["un enchanteur", `un ${m("enchanteur")}`, "singular with an article: unchanged"],
+
+  // --- her request, 2026-12-17: an unmistakable verb next to a doubtful noun ---
+  ["la hache est mise", `la ${f("hache")} est mise`, "hache is also a verb form (hacher), but est follows it: the clause already has its verb"],
+  ["brûlera la paille", `brûlera la ${f("paille")}`, "paille is also a verb form (pailler), but brûlera stands before the article"],
+  ["il brûlera, la paille", "il brûlera, la paille", "a comma between the verb and the phrase: the verb is in another clause"],
+  ["il brûlera: la paille", "il brûlera: la paille", "any punctuation counts, a colon too"],
+  ["il brûlera « la paille", "il brûlera « la paille", "a quote mark too"],
+  ["la paille, brûlera", "la paille, brûlera", "punctuation after the word: the verb behind it is not counted"],
+  ["femme de son _frère_", `${f("femme")} de son _${m("frère")}_`, "an unambiguous bare noun in front of de gets its dictionary gender (her report 2026-12-17)"],
+  ["Sois sans crainte", `Sois sans ${f("crainte")}`, "sois is the verb être, not a noun, even in front of a preposition"],
+  ["la jument blanche dans une pâture", `la ${f("jument")} blanche dans une ${f("pâture")}`, "an adjective that the dictionary also lists as a noun, right behind a noun, stays plain"],
+  ["elle est blanche de peur", `elle est blanche de ${f("peur")}`, "a form from irregular_adjectives.json is never a bare noun, even when no noun stands before it"],
+  ["fils de son frère", `${m("fils")} de son ${m("frère")}`, "same, a masculine noun"],
+  ["peur de la mort", `${f("peur")} de la ${f("mort")}`, "same, the noun after the article still works"],
+  ["Pierre de son frère", `Pierre de son ${m("frère")}`, "a capitalized word inside the sentence is a name, never a bare noun"],
+  ["il la porte", "il la porte", "a pronoun before la, nothing after: stays plain (pronoun + verb)"],
+  ["il doit la porter", "il doit la porter", "an infinitive is never taken as the noun, even next to a verb"],
 ];
 
 const cache = loadGenderCache();
@@ -240,6 +265,13 @@ const BOLD_CASES = [
   ["le saut", `le <span class="m">s<b>aut</b></span>`, "-aut as a whole, not only -ut"],
   ["un défaut", `un <span class="m">déf<b>aut</b></span>`, "-aut"],
   ["une entrée", `une <span class="f">entr<b>ée</b></span>`, "-ée is feminine (her report, 2026-12-14)"],
+  ["une récompense", `une <span class="f">récomp<b>ense</b></span>`, "-ense is feminine (récompense, défense, dépense, offense; the one exception, suspense, shows no bold)"],
+  ["la défense", `la <span class="f">déf<b>ense</b></span>`, "-ense, another noun"],
+  ["la maison",`la <span class="f">m<b>aison</b></span>`, "-aison as a whole, with a 1-letter stem (was -ison, her report 2026-12-17)"],
+  ["les maisons", `les <span class="f">m<b>aison</b>s</span>`, "plural of the same"],
+  ["la raison", `la <span class="f">r<b>aison</b></span>`, "-aison, 1-letter stem"],
+  ["la combinaison", `la <span class="f">combin<b>aison</b></span>`, "-aison after a longer stem"],
+  ["la prison", `la <span class="f">pr<b>ison</b></span>`, "-ison without a: unchanged"],
   ["la journée", `la <span class="f">journ<b>ée</b></span>`, "-ée after a consonant"],
   ["une idée", `une <span class="f">id<b>ée</b></span>`, "-ée, short stem"],
   ["la fée", `la <span class="f">f<b>ée</b></span>`, "-ée with a one-letter stem"],

@@ -1,4 +1,4 @@
-const infinitives = [];
+﻿const infinitives = [];
 const formToInfinitives = {};
 const endingToVerbType = {};
 const endingToTenses = {};
@@ -382,7 +382,11 @@ function escHtml(text) {
 // decides, the 2nd group of it is the ending. A noun whose ending points to
 // its real gender gets that ending in bold (see boldNounEnding)
 const NOUN_ENDING_RULES = [
-  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  // -aison is always feminine (maison, raison, saison, liaison, livraison...):
+  // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
+  // "maison"), which the {2,} of the rule after it would not allow
+  [/^(.{1,}?)(aison)$/, "f"],
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
   [/^(.{1,}?)(ée)$/, "f"],

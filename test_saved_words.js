@@ -1,4 +1,4 @@
-// Tests for the logic of the helper (src/fr/verbs_code.js): where a saved word
+﻿// Tests for the logic of the helper (src/fr/verbs_code.js): where a saved word
 // stands in the text of the chapter (it is underlined there), how a selection
 // is matched to it (the "Удалить" button), how the sentence of the "Учить"
 // dialog underlines the word, and the speech (choice of the voice, the silent
@@ -213,7 +213,7 @@ check("gender: a whole phrase, each noun phrase on its own",
   paint("une bonne action à mon égard"),
   'une <span class="f">bonne ac<b>tion</b></span> à mon <span class="m">ég<b>ard</b></span>');
 check("gender: article and noun", paint("le chat"), 'le <span class="m">ch<b>at</b></span>');
-check("gender: feminine", paint("la maison"), 'la <span class="f">ma<b>ison</b></span>');
+check("gender: feminine", paint("la maison"), 'la <span class="f">m<b>aison</b></span>');
 check("gender: the article is never coloured, like on the chapter pages",
   paint("coucher _du soleil_"), 'coucher _du <span class="m">sol<b>eil</b></span>_');
 check("gender: adjectives in between",
@@ -256,7 +256,7 @@ check("gender: ranges are escaped", paint("a<b", { n: 3, r: [[0, 1, "m"]] }),
 
 // the ending that points to the real gender of the noun (as in fr_noun_gen) is in bold
 check("ending: feminine ending of a feminine noun", paint("la nation"), 'la <span class="f">na<b>tion</b></span>');
-check("ending: only the last word of the phrase", paint("une belle maison"), 'une <span class="f">belle ma<b>ison</b></span>');
+check("ending: only the last word of the phrase", paint("une belle maison"), 'une <span class="f">belle m<b>aison</b></span>');
 check("ending: the ending points to the other gender - not bold",
   paint("la souris"), 'la <span class="f">souris</span>');
 check("ending: a plural, the final s stays out of the bold ending",
@@ -264,7 +264,7 @@ check("ending: a plural, the final s stays out of the bold ending",
 check("ending: -ment as a whole, not only -ent", paint("le commencement"), 'le <span class="m">commence<b>ment</b></span>');
 check("ending: no known ending - not bold", paint("le mur"), 'le <span class="m">mur</span>');
 check("ending: the dictionary marker, a feminine word",
-  paint("maison f"), '<span class="f">ma<b>ison</b> f</span>');
+  paint("maison f"), '<span class="f">m<b>aison</b> f</span>');
 check("ending: in a saved sentence the noun stays in one span",
   underline("La nation dort.", ["dort"], [[3, 9, "f"]]),
   'La <span class="f">na<b>tion</b></span> <u>dort</u>.');

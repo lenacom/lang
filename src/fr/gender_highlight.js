@@ -1,4 +1,4 @@
-const fs = require("fs");
+﻿const fs = require("fs");
 const path = require("path");
 
 const GENDER_ARTICLES = new Set([
@@ -255,7 +255,7 @@ function isAvoirTrigger(tokens, i) {
     if (/^(?:ne|n['’]\p{L}*)$/iu.test(tokens[k].replace(/[^\p{L}'’]/gu, ""))) {
       if (!particleSeen) negated = true;
     }
-    if (CLAUSE_BREAK_RE.test(tokens[k])) break;
+    if (endsGroup(tokens[k])) break;
   }
   if (negated) {
     let next = i + 1;
@@ -382,7 +382,7 @@ const TRAILING_CI_LA_RE = /-(ci|là)$/iu;
 // means the noun phrase is over (e.g. "un conseiller, nommé Joseph" - the
 // article's reach stops at "conseiller", so "nommé" must never be scanned
 // as a candidate)
-const CLAUSE_BREAK_RE = /[,;:.!?…—–]$/u;
+const CLAUSE_BREAK_RE = /[,;:.!?…—–»”"]$/u;
 // a dash is its own token: a dialogue dash is often glued to the word before
 // it ("dans cette fente.—Si je te délivre"), and "fente.—Si" is no word the
 // dictionary knows. It also ends the noun phrase (CLAUSE_BREAK_RE above)
@@ -396,7 +396,16 @@ const TOKEN_SPLIT_RE = /(\s+|[—–])/u;
 // characters themselves stay outside any highlight span, since
 // extractHighlightSpan() already peels every non-letter off the noun
 const CLOSING_BRACKET_RE = /[)\]}][^\p{L}]*$/u;
-const OPENING_BRACKET_RE = /^[^\p{L}]*[(\[{]/u;
+const OPENING_BRACKET_RE = /^[^\p{L}]*[(\[{«“"]/u;
+
+// THE one place that says where a lexical group (noun phrase) is cut by
+// punctuation: a token that ENDS with a comma/period/colon/dash/closing
+// bracket/quote closes the group, a token that STARTS with an opening
+// bracket/quote opens a new one. Everything that scans along a phrase (the
+// candidate search, the "is this the last word of the phrase" check, the verbs
+// next to a doubtful noun) asks these two instead of testing the regexps
+const endsGroup = (token) => CLAUSE_BREAK_RE.test(token) || CLOSING_BRACKET_RE.test(token);
+const startsGroup = (token) => OPENING_BRACKET_RE.test(token);
 // a conjunction (or relative pronoun) starts a new clause, so a noun phrase
 // can never reach past it ("vers le haut et dit" - "dit" is the next
 // clause's verb, not part of "le haut"). The elided "qu’"/"lorsqu’"/
@@ -466,7 +475,11 @@ const LEADING_ELISION_CAPTURE_RE = /^((?:l|d|qu|n|s|j|m|t|c)['’])/iu;
 // ending. When it points to the real gender of the noun, the ending is shown
 // in bold
 const NOUN_ENDING_RULES = [
-  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  // -aison is always feminine (maison, raison, saison, liaison, livraison...):
+  // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
+  // "maison"), which the {2,} of the rule after it would not allow
+  [/^(.{1,}?)(aison)$/, "f"],
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
   [/^(.{1,}?)(ée)$/, "f"],
@@ -602,6 +615,22 @@ function isExcludedCandidate(cleaned) {
 // known as a noun at all; `isAdjective` means it ALSO has an adjective
 // sense, so it's a fallback candidate rather than an immediate match
 function lookupGender(word, nounGender) {
+  const found = lookupRawGender(word, nounGender);
+  if (found && !found.gender) {
+    const base = [word, ...singularForms(word)].find((form) => MASCULINE_AGENT_NOUNS.has(form));
+    if (base) return { ...found, gender: "m" };
+  }
+  return found;
+}
+
+// the dictionary gives these no gender at all (it lists both the masculine
+// and the feminine form under one entry), and after "des"/"les" nothing else
+// says which it is - so the plural stayed uncolored ("des enchanteurs"). The
+// plain -eur form is the masculine one (the feminine is -euse/-eresse, a
+// separate word), so such a word is masculine by default
+const MASCULINE_AGENT_NOUNS = new Set(["enchanteur", "moqueur", "trompeur"]);
+
+function lookupRawGender(word, nounGender) {
   const direct = nounGender.get(word);
   if (direct) return direct;
   // the dictionary mostly stores singular forms - fall back to whichever
@@ -612,6 +641,35 @@ function lookupGender(word, nounGender) {
     if (entry) return entry;
   }
   return undefined;
+}
+
+// THE lookup of a word as a noun, used by every search (after an article, after
+// a preposition, bare in front of a preposition, and the queue of words still to
+// look up). Beyond lookupGender it applies what the dictionary data itself gets
+// wrong, so the same word is read the same way everywhere:
+// - the word's OWN entry says it is a verb form and nothing else ("sois"): it is
+//   not in the noun map, and lookupGender would fall through to its singular
+//   ("soi", a noun) and take the verb for a plural noun
+// - Yandex tags some adjectives as plain nouns (UNTAGGED_ADJECTIVE_WORDS: "tel",
+//   "grand"...), and knows only the noun reading of an adjective form such as
+//   "blanche" (ADJECTIVE_FORMS) - they are treated as ambiguous, never as the
+//   noun (and never as a verb either, even when the dictionary also lists them
+//   as one: "jeune" = jeûner)
+// `cache` may be left out (then the first check is skipped)
+function lookupNounEntry(word, nounGender, cache) {
+  if (cache && word in cache && isPureVerb(word, cache)) return undefined;
+  const found = lookupGender(word, nounGender);
+  if (!found) return undefined;
+  if (UNTAGGED_ADJECTIVE_WORDS.has(word)) return { ...found, isAdjective: true, isVerb: false };
+  if (ADJECTIVE_FORMS.has(word) && !found.isAdjective) return { ...found, isAdjective: true };
+  return found;
+}
+
+// the noun reading is certain: not also an adjective or a verb form. Only such a
+// word is the noun on the spot - an ambiguous one is a fallback (see the tiers in
+// highlightNounGender)
+function isUnambiguousNoun(entry) {
+  return !entry.isAdjective && !entry.isVerb;
 }
 
 // the cleaned word that follows the article at tokens[i] - for an elided
@@ -874,15 +932,14 @@ function findArticleInfo(tokens, i, cache) {
     prevCleaned = remainderCleaned;
     clauseBroken =
       clauseBroken ||
-      CLAUSE_BREAK_RE.test(articleRemainder) ||
-      CLOSING_BRACKET_RE.test(articleRemainder) ||
+      endsGroup(articleRemainder) ||
       isTriggerWord(remainderCleaned) ||
       isPureVerb(remainderCleaned, cache);
   }
   let idx = i + 1;
   while (!clauseBroken && candidates.length < maxCandidates && idx < tokens.length) {
     if (!/^\s+$/.test(tokens[idx])) {
-      if (OPENING_BRACKET_RE.test(tokens[idx])) {
+      if (startsGroup(tokens[idx])) {
         break;
       }
       const wordCleaned = cleanWord(tokens[idx]);
@@ -899,6 +956,14 @@ function findArticleInfo(tokens, i, cache) {
         idx++;
         continue;
       }
+      // a fused "d’" ("des collecteurs d’impôts") is the preposition "de",
+      // which ends the noun phrase just like the spelled-out one does (it is a
+      // trigger word) - but fused to its noun it was scanned as one more
+      // candidate, so the unambiguous "impôts" behind it beat the
+      // adjective-flagged "collecteurs" and the wrong word got the colour
+      if (candidates.length > 0 && DE_ELISION_RE.test(tokens[idx])) {
+        break;
+      }
       // right after a trigger that guarantees a noun phrase, the next word is
       // an adjective or the noun - never the clause's verb - so a verb form
       // that is also an adjective ("de sombres nuages") must not end the search
@@ -913,8 +978,7 @@ function findArticleInfo(tokens, i, cache) {
       }
       prevCleaned = wordCleaned;
       if (
-        CLAUSE_BREAK_RE.test(tokens[idx]) ||
-        CLOSING_BRACKET_RE.test(tokens[idx]) ||
+        endsGroup(tokens[idx]) ||
         isTriggerWord(wordCleaned) ||
         (isPureVerb(wordCleaned, cache) && !cannotBeVerb)
       ) {
@@ -939,14 +1003,14 @@ function findArticleInfo(tokens, i, cache) {
   let phraseEnds = false;
   if (candidates.length > 0) {
     const last = candidates[candidates.length - 1];
-    if (CLAUSE_BREAK_RE.test(last.word) || CLOSING_BRACKET_RE.test(last.word)) {
+    if (endsGroup(last.word)) {
       phraseEnds = true;
     } else {
       let k = last.tokenIndex + 1;
       while (k < tokens.length && /^\s+$/.test(tokens[k])) k++;
       phraseEnds =
         k >= tokens.length ||
-        OPENING_BRACKET_RE.test(tokens[k]) ||
+        startsGroup(tokens[k]) ||
         CLAUSE_BREAKING_CONJUNCTIONS.has(cleanWord(tokens[k])) ||
         ELIDED_CONJUNCTION_RE.test(tokens[k]);
     }
@@ -991,6 +1055,115 @@ function substantivizedCandidates(info, cache) {
   return result;
 }
 
+// the words right before an article and right after the candidate noun after
+// it (empty when there is none), as cleaned words
+function verbNeighbourWords(tokens, articleIndex, candidate) {
+  let p = articleIndex - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  let n = candidate.tokenIndex + 1;
+  while (n < tokens.length && /^\s+$/.test(tokens[n])) n++;
+  // a group boundary (see endsGroup/startsGroup) between the verb and the
+  // phrase means the verb belongs to another clause
+  const prevBelongs =
+    p >= 0 && !endsGroup(tokens[p]) && !startsGroup(tokens[articleIndex]);
+  const nextBelongs =
+    n < tokens.length && !endsGroup(candidate.word) && !startsGroup(tokens[n]);
+  return [prevBelongs ? cleanWord(tokens[p]) : "", nextBelongs ? cleanWord(tokens[n]) : ""];
+}
+
+// an unmistakable finite verb: a form of être/avoir/aller or a word the cache
+// knows only as a verb (see isPureVerb)
+function hasVerbNeighbour(tokens, articleIndex, candidate, cache) {
+  return verbNeighbourWords(tokens, articleIndex, candidate).some(
+    (w) => w !== "" && (AUXILIARY_VERB_FORMS.has(w) || isPureVerb(w, cache)),
+  );
+}
+
+// prepositions that follow a bare noun ("femme de son frère", "peur de la
+// mort", "fils du roi", "homme à la tête dure"). "de"/"d’" in all their forms
+const PREPOSITIONS_AFTER_NOUN = new Set([
+  "de", "du", "des", "à", "au", "aux", "dans", "avec", "pour", "sans", "sur",
+  "sous", "par", "chez", "contre", "entre", "vers", "en", "parmi", "selon",
+]);
+// words the dictionary lists as nouns that are in fact adverbs/quantifiers
+// before "de" ("beaucoup de", "assez de") - never a noun there
+const NOT_A_NOUN_BEFORE_PREPOSITION = new Set([
+  "beaucoup", "assez", "trop", "tant", "autant", "plus", "moins", "peu",
+  "combien", "bien", "rien", "tout", "avant", "après", "loin", "près",
+  "autour", "ainsi", "lors", "afin", "quant", "hors", "jusque", "pas",
+  "dehors", "dedans", "dessus", "dessous", "devant", "derrière", "ailleurs",
+  "ensemble", "alors", "encore", "toujours", "jamais", "souvent", "hier",
+]);
+
+// every form (masculine, feminine, plural, variant) of the adjectives with
+// special forms (src/fr/irregular_adjectives.json, built from Lexique by
+// extract_irregular_adjectives.js). The noun dictionary often knows only the
+// noun reading of such a form ("blanche" = the name Blanche), so a form from
+// this list is never taken as an unambiguous noun
+const ADJECTIVE_FORMS = new Set();
+for (const [masculine, forms] of Object.entries(
+  JSON.parse(fs.readFileSync(path.join(__dirname, "irregular_adjectives.json"), "utf8")),
+)) {
+  ADJECTIVE_FORMS.add(masculine);
+  for (const form of Object.values(forms)) ADJECTIVE_FORMS.add(form);
+}
+
+const PRONOUNS_BEFORE_VERB = new Set([
+  "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "ne", "qui",
+  "se", "me", "te", "y", "en", "lui", "leur", "ce", "ça", "cela", "n", "s", "j",
+  "m", "t", "c", "qu",
+]);
+
+// the next real word after tokens[i] is one of PREPOSITIONS_AFTER_NOUN (a fused
+// "d’" counts as "de")
+function isFollowedByPreposition(tokens, i) {
+  if (endsGroup(tokens[i])) return false;
+  let n = i + 1;
+  while (n < tokens.length && /^\s+$/.test(tokens[n])) n++;
+  if (n >= tokens.length || startsGroup(tokens[n])) return false;
+  return DE_ELISION_RE.test(tokens[n]) || PREPOSITIONS_AFTER_NOUN.has(cleanWord(tokens[n]));
+}
+
+// the cleaned word that could be a bare noun in front of a preposition ("femme
+// de son frère"): not preceded by an article or any other trigger word of its own
+// (those searches already decide it), not a name, and not a closed-class word.
+// Returns "" when it is not one
+function bareNounCandidate(tokens, i, nounGender) {
+  const token = tokens[i];
+  if (!isFollowedByPreposition(tokens, i)) return "";
+  const cleaned = cleanWord(token);
+  if (cleaned.length < 3 || !/^\p{L}+$/u.test(cleaned)) return "";
+  if (isTriggerWord(cleaned) || isExcludedCandidate(cleaned)) return "";
+  if (NOT_A_NOUN_BEFORE_PREPOSITION.has(cleaned) || AUXILIARY_VERB_FORMS.has(cleaned)) return "";
+  // right behind a subject pronoun or "ne" the word is the verb of the clause
+  // ("il ne cesse de parler"), however the dictionary tags it
+  let p = i - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  if (p >= 0 && PRONOUNS_BEFORE_VERB.has(effectiveWord(tokens[p]))) return "";
+  // behind another noun it is an adjective that the dictionary also lists as a
+  // noun ("la jument blanche à ..."), not a second noun
+  if (p >= 0 && !endsGroup(tokens[p])) {
+    const previous = lookupNounEntry(cleanWord(tokens[p]), nounGender);
+    if (previous?.gender && !previous.isVerb) return "";
+  }
+  // a capitalized word inside a sentence is a name ("Pierre de")
+  if (CAPITALIZED_WORD_RE.test(token) && !isSentenceStart(tokens, i)) return "";
+  return cleaned;
+}
+
+// only an unambiguous noun counts: a gender of its own, and no verb or adjective
+// sense that could be what the word is here ("hache" is also hacher)
+function bareNounGender(tokens, i, nounGender, cache) {
+  const cleaned = bareNounCandidate(tokens, i, nounGender);
+  if (!cleaned) return null;
+  const entry = lookupNounEntry(cleaned, nounGender, cache);
+  if (!entry || !entry.gender || !isUnambiguousNoun(entry) || entry.capitalizedOnly) {
+    return null;
+  }
+  if (entry.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(tokens[i])) return null;
+  return entry.gender;
+}
+
 function highlightNounGender(line, nounGender, cache) {
   const tokens = line.split(TOKEN_SPLIT_RE);
   const result = [];
@@ -1000,7 +1173,15 @@ function highlightNounGender(line, nounGender, cache) {
     const info = findArticleInfo(tokens, i, cache);
 
     if (!info) {
-      result.push(token);
+      const bareGender = bareNounGender(tokens, i, nounGender, cache);
+      if (bareGender) {
+        const { prefix, core, suffix } = extractHighlightSpan(token);
+        result.push(prefix);
+        result.push(`<span class="${bareGender}">${withBoldEnding(core, bareGender)}</span>`);
+        result.push(suffix);
+      } else {
+        result.push(token);
+      }
       i++;
       continue;
     }
@@ -1068,7 +1249,7 @@ function highlightNounGender(line, nounGender, cache) {
         matchedCandidate = candidate;
         break;
       }
-      const foundEntry = lookupGender(cleaned, nounGender);
+      const foundEntry = lookupNounEntry(cleaned, nounGender, cache);
       // "tout" is also an adverb/pronoun, so the gender it seems to give is not
       // reliable: a noun with no gender of its own in the dictionary cannot
       // take it from "tout" ("tout autour" = all around, not a noun phrase)
@@ -1094,18 +1275,11 @@ function highlightNounGender(line, nounGender, cache) {
       if (rawEntry.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(candidate.word)) {
         continue;
       }
-      // Yandex doesn't tag these as adjectives at all (see
-      // UNTAGGED_ADJECTIVE_WORDS) - treat them as ambiguous regardless, so the
-      // search keeps looking for the real noun that follows ("troisième
-      // jour" -> "jour", not "troisième" itself)
-      // ...and never a verb either, even when the dictionary also lists the
-      // word as a verb form ("jeune" = jeûner): after "un"/"une" a verb-
-      // ambiguous word is taken as the head noun on the spot (see the
-      // mustBeNoun fallback below), which stopped "un jeune homme" at
-      // "jeune" instead of reaching "homme"
-      let entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
-        ? { ...rawEntry, isAdjective: true, isVerb: false }
-        : rawEntry;
+      // (lookupNounEntry already made the adjectives that Yandex tags as plain
+      // nouns ambiguous, so the search keeps looking for the real noun that
+      // follows: "troisième jour" -> "jour", not "troisième" itself; and
+      // "un jeune homme" no longer stops at "jeune" as a verb-ambiguous word)
+      let entry = rawEntry;
       // right behind avoir a word that is a verb only as an agreeing participle
       // ("n’ayez crainte") is the noun (see AGREEING_PARTICIPLE_ONLY_FORMS)
       if (
@@ -1120,7 +1294,7 @@ function highlightNounGender(line, nounGender, cache) {
       if (isAvoir && (entry.isAdjective || entry.isVerb)) {
         continue;
       }
-      if (!entry.isAdjective && !entry.isVerb) {
+      if (isUnambiguousNoun(entry)) {
         matchedGender = entry.gender;
         matchedCandidate = candidate;
         break;
@@ -1174,6 +1348,24 @@ function highlightNounGender(line, nounGender, cache) {
           UNTAGGED_ADJECTIVE_WORDS.has(
             cleanWord(candidates[candidates.indexOf(candidate) - 1].word),
           )
+        ) {
+          verbFallbackGender = entry.gender;
+          verbFallbackCandidate = candidate;
+          break;
+        }
+        // "la hache est mise", "brûlera la paille": right after the article the
+        // word is the noun when an unmistakable finite verb stands right before
+        // the article or right after the word itself - a clause needs its verb,
+        // so the doubtful word cannot be that verb as well. Not for an
+        // infinitive or a participle ("doit la porter")
+        if (
+          !mustBeNoun &&
+          !verbFallbackCandidate &&
+          candidate === candidates[0] &&
+          entry.gender &&
+          !entry.isInfinitive &&
+          !cleaned.endsWith("ant") &&
+          hasVerbNeighbour(tokens, i, candidate, cache)
         ) {
           verbFallbackGender = entry.gender;
           verbFallbackCandidate = candidate;
@@ -1286,7 +1478,13 @@ function collectUnresolvedWords(line, nounGender, unresolved, cache) {
   const tokens = line.split(TOKEN_SPLIT_RE);
   for (let i = 0; i < tokens.length; i++) {
     const info = findArticleInfo(tokens, i, cache);
-    if (!info) continue;
+    if (!info) {
+      // a bare noun in front of a preposition ("femme de son frère") must be
+      // known to be highlighted (see bareNounGender)
+      const bare = bareNounCandidate(tokens, i, nounGender);
+      if (bare) unresolved.add(bare);
+      continue;
+    }
 
     for (const candidate of info.candidates) {
       const cleaned = cleanWord(candidate.word);
@@ -1307,7 +1505,7 @@ function collectUnresolvedWords(line, nounGender, unresolved, cache) {
       ) {
         delete cache[cleaned];
       }
-      const foundEntry = lookupGender(cleaned, nounGender);
+      const foundEntry = lookupNounEntry(cleaned, nounGender, cache);
       if (foundEntry) {
         // an old genderless noun entry doesn't say whether it is also an
         // adjective - re-check it (the word itself, or its singular)
@@ -1320,14 +1518,11 @@ function collectUnresolvedWords(line, nounGender, unresolved, cache) {
         if (!rawEntry) {
           continue; // found but doesn't fit the article - not a dictionary gap
         }
-        // see UNTAGGED_ADJECTIVE_WORDS - Yandex tags these as plain nouns, but
-        // highlightNounGender treats them as ambiguous and keeps searching,
-        // so this must match that or a later unresolved word in the same
-        // chain (e.g. "jour" in "troisième jour") never gets queued
-        const entry = UNTAGGED_ADJECTIVE_WORDS.has(cleaned)
-          ? { ...rawEntry, isAdjective: true }
-          : rawEntry;
-        if (!entry.isAdjective && !entry.isVerb) {
+        // the same reading as highlightNounGender (lookupNounEntry and
+        // isUnambiguousNoun), or a later unresolved word in the same chain
+        // (e.g. "jour" in "troisième jour") would never get queued
+        const entry = rawEntry;
+        if (isUnambiguousNoun(entry)) {
           break; // unambiguous match found - highlightNounGender would stop here too
         }
         // ambiguous (adjective) or verb-only (last-resort fallback when
@@ -1349,6 +1544,14 @@ function collectUnresolvedWords(line, nounGender, unresolved, cache) {
       const cleaned = cleanWord(firstCandidate.word);
       if (cleaned in cache && lacksInfinitiveInfo(cache[cleaned])) {
         unresolved.add(cleaned);
+      }
+      // a verb-ambiguous word right after the article is decided by the verbs
+      // next to it (see hasVerbNeighbour), so those must be known: the one
+      // BEFORE the article is never a candidate, so it is queued here
+      if (cleaned in cache && normalizeCacheEntry(cache[cleaned]).isVerb) {
+        for (const w of verbNeighbourWords(tokens, i, firstCandidate)) {
+          if (w && !(w in cache)) unresolved.add(w);
+        }
       }
     }
     if (info.expectedGender) {
