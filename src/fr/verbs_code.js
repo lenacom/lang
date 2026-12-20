@@ -386,6 +386,12 @@ const NOUN_ENDING_RULES = [
   // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
   // "maison"), which the {2,} of the rule after it would not allow
   [/^(.{1,}?)(aison)$/, "f"],
+  // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
+  // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
+  [/^(.{1,}?)(ête)$/, "f"],
+  // -oie is feminine (joie, proie, voie, soie, courroie, oie; the one exception is
+  // "foie"): a longer ending than "ie" below, with a one-letter stem ("j" in "joie")
+  [/^(.{1,}?)(oie)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
@@ -1867,6 +1873,11 @@ function keyFormsHTML(infinitive, type) {
   return `<div style="display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0.31rem 0 0.63rem 0;">${items}</div>`;
 }
 
+// the compound tenses of the verb are made with être (etreVerbs, built by build_fr_verbs.js)
+function usesEtreVerb(infinitive) {
+  return typeof etreVerbs !== "undefined" && etreVerbs.includes(infinitive);
+}
+
 function getConjugationHTML(text, data, { showToggle = true } = {}) {
   return data
     ?.map(({ infinitive, type, tenses }) => {
@@ -1905,7 +1916,7 @@ function getConjugationHTML(text, data, { showToggle = true } = {}) {
         const found = forms.find(matches);
         return `<div class="${showToggle && !found ? prefix(infinitive) : ""}">
           <div style="display:flex; flex-direction:row; align-items:center; gap:0.63rem; font-weight:bold">
-            <span>${tenseName}</span>
+            <span>${tenseName}${tenseName === "participe passé" && usesEtreVerb(infinitive) ? " (être)" : ""}</span>
             ${speakBtnHTML(formsToSpeak.join(", "))}
           </div>
           <div>${formsHTML}</div>

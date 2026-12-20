@@ -50,7 +50,7 @@
       nouns.forEach(it => {
         let skip = it[0].length < 3 && it[0] !== "an";
         if (it[0].length > 9 ) {
-          ["ion", "esse", "ence", "ense", "té","ade", "aison", "ance", "esse", "ine", "ison", "tude", "ose", "sion", "tion", "ure", "aille", "eille", "elle", "enne", "ère", "ette", "euse", "ie", "ille", "ise", "ière", "onne", "trice"].forEach(ending => {
+          ["ion", "esse", "ence", "ense", "ête", "té","ade", "aison", "ance", "esse", "ine", "ison", "tude", "ose", "sion", "tion", "ure", "aille", "eille", "elle", "enne", "ère", "ette", "euse", "ie", "ille", "ise", "ière", "onne", "trice"].forEach(ending => {
             if (it[0].endsWith(ending) && it[2] == "f") {
               console.log(it[0])
               skip = true;
@@ -79,6 +79,10 @@
           // -aison is always feminine (maison, raison, saison, liaison...): a longer
           // ending than "ison" below, and it needs a stem of 1 letter ("m" in "maison")
           [/^(.{1,}?)(aison)$/, "$1<span class='f'>$2</span>"],
+          // -ête is always feminine (tête, fête, bête, tempête); a one-letter stem again
+          [/^(.{1,}?)(ête)$/, "$1<span class='f'>$2</span>"],
+          // -oie is feminine (joie, proie, voie, soie; exception: foie): longer than "ie" below
+          [/^(.{1,}?)(oie)$/, "$1<span class='f'>$2</span>"],
           [
             /^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/,
             "$1<span class='f'>$2</span>",

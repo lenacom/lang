@@ -159,6 +159,13 @@ function ruleOf(root) {
   const s = stems(root);
   const res = {};
   res.N = (RULES.N.find(([, f]) => f(s.inf) === s.N) || [])[0] || null;
+  // nous from "je": -ons added to the form of je; an -s after a vowel stays (je conduis ->
+  // conduisons, je lis -> lisons), after a consonant it goes (je rends -> rendons); -x and -e go too
+  if (!res.N) {
+    const je = v[root]["présent"][0];
+    const fromJe = /[aeiouyàâéèêëîïôùûü]s$/.test(je) ? je : je.replace(/[sxe]$/, "");
+    if (fromJe === s.N) res.N = "je+ons";
+  }
   const c = { inf: s.inf, N: s.N, J: s.J, P: s.P, F: s.F, PP: s.PP, PS: s.PS };
   for (const fld of ["J", "P", "F", "PP", "PS"]) {
     res[fld] = null;
@@ -240,13 +247,10 @@ function analyze(r) {
   stat.cls = cls;
   push("p", 0, lab(0, je, refl), ["p:0"]);
 
-  // nous: hidden when it is "je" with -ons instead of -s/-x/-e (je rends -> rendons), or the
-  // infinitive without -er/-ir/-re/-oir plus -ons (partir -> partons, tenir -> tenons)
-  const nousFromJe = je.replace(/[sxe]$/, "") + "ons";
-  const nousFromInf = inf.replace(/(oir|ir|re|er)$/, "") + "ons";
-  if (pr[3] === nousFromJe) stat.hidden.push("nous");
-  else if (pr[3] === nousFromInf) stat.hidden.push("nous (от инфинитива)");
-  else push("p", 3, lab(3, pr[3], refl), ["p:3"]);
+  // nous: always shown; green when a rule gives it (see ruleOf: "je + -ons" or one of the
+  // infinitive rules), red when it has to be learned. Not for the verbs whose présent is
+  // conjugated like the 1st group (j’ouvre, nous ouvrons): there only "je" is shown
+  if (cls !== "e") push("p", 3, lab(3, pr[3], refl), ["p:3"]);
   // ils
   if (pr[5] === pr[3].replace(/ons$/, "ent")) stat.hidden.push("ils");
   else push("p", 5, lab(5, pr[5], refl), ["p:5"]);
@@ -347,6 +351,20 @@ function analyze(r) {
 return { names, strip, eq, fam, members, roots, isRefl, lab, isDefective, analyze, ruleOf, PERS, TENSE_LABEL, ORDER };
 }
 
+// the verbs whose compound tenses are made with être (je suis venu). All reflexive verbs
+// (se souvenir, s’enfuir ...) do, the others are listed: the dictionary has no auxiliary.
+// Only the verbs for which être is the normal auxiliary; the ones with either (apparaître,
+// choir, déchoir, échoir, accourir, passer) are not in it. The first line is the irregular
+// verbs, the second the regular ones (arriver, entrer, rester, tomber ...)
+const ETRE_VERBS = new Set([
+  "aller", "venir", "advenir", "devenir", "redevenir", "revenir", "parvenir", "provenir",
+  "survenir", "intervenir", "obvenir", "mourir", "naître", "renaître", "partir", "repartir",
+  "sortir", "ressortir", "éclore", "descendre", "redescendre",
+  "arriver", "entrer", "rentrer", "rester", "demeurer", "tomber", "retomber", "monter",
+  "remonter", "retourner", "décéder",
+]);
+const usesEtre = (name) => /^(se |s'|s’)/.test(name) || ETRE_VERBS.has(name);
+
 // the verbs that are not reduced to key forms: nothing short is shown for them, only the whole conjugation
 const FULL_CONJUGATION_ROOTS = ["être", "avoir", "aller", "faire"];
 
@@ -378,7 +396,7 @@ function keyFormsTable(irregularVerbs) {
     const forms = [];
     for (const chip of kf.analyze(root).chips) {
       let text;
-      if (chip.k === "ppa") text = data["participe passé"];
+      if (chip.k === "ppa") text = data["participe passé"] && data["participe passé"] + (usesEtre(name) ? " (être)" : "");
       else if (chip.k === "ppr") text = data["participe présent"];
       else {
         const form = data[TENSE_KEY[chip.k]]?.[chip.idx];
@@ -391,4 +409,4 @@ function keyFormsTable(irregularVerbs) {
   return table;
 }
 
-module.exports = { createKeyForms, FULL_CONJUGATION_ROOTS, keyFormsTable };
+module.exports = { createKeyForms, FULL_CONJUGATION_ROOTS, keyFormsTable, usesEtre, ETRE_VERBS };

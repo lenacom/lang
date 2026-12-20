@@ -6,7 +6,9 @@
 // Which forms are shown (all other forms of the verb are reconstructed):
 //   - infinitive (once, in the first column) + Russian translation
 //   - présent je                            (always)
-//   - présent nous                          unless it is "je" with its ending (-s/-x/-e) replaced by -ons
+//   - présent nous                          (always; green when a rule gives it: "je" + -ons - -s after a
+//                                           consonant, -x and -e are dropped: rends -> rendons, -s after a
+//                                           vowel stays: conduis -> conduisons - or the infinitive rules)
 //   - présent ils                           unless it is "nous" with -ons replaced by -ent
 //   - futur (je)                            unless it is the infinitive (without the final -e) + -ai
 //   - passé simple (je), participe passé    (always, when the verb has them)
@@ -21,7 +23,7 @@
 const fs = require("fs");
 const path = require("path");
 const v = JSON.parse(fs.readFileSync(path.join(__dirname, "src/fr/irregular_verbs.json"), "utf8"));
-const { createKeyForms, FULL_CONJUGATION_ROOTS } = require("./verb_key_forms.js");
+const { createKeyForms, FULL_CONJUGATION_ROOTS, usesEtre } = require("./verb_key_forms.js");
 const { names, strip, eq, fam, members, roots, isRefl, lab, isDefective, analyze, TENSE_LABEL, PERS } = createKeyForms(v);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -210,7 +212,7 @@ const countHidden = (k) => normal.filter((r) => A[r].stat.hidden.includes(k)).le
 const extraCount = {};
 for (const r of normal) for (const e of new Set(A[r].stat.extras)) (extraCount[e] = extraCount[e] || []).push(strip(r));
 console.log("roots", roots.length, "normal", normal.length, "defective", roots.length - normal.length);
-console.log("hidden nous (from je)", countHidden("nous"), "nous (from infinitive)", countHidden("nous (от инфинитива)"), "ils", countHidden("ils"), "futur", countHidden("futur"));
+console.log("hidden ils", countHidden("ils"), "futur", countHidden("futur"));
 for (const [k, list] of Object.entries(extraCount)) console.log("extra", k, list.length, list.join(", "));
 // how many forms are shown per family (the verb itself is the first column, not counted)
 const shownHist = {};
@@ -220,7 +222,8 @@ const typical = normal.filter((r) => !["total"].includes((GROUPS.find((g) => g.r
 console.log("average shown, without être/avoir/aller/faire:", (typical.reduce((s, r) => s + A[r].chips.length, 0) / typical.length).toFixed(2));
 
 // ---------------------------------------------------------------- HTML
-const chipHTML = (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${esc(c.text)}</span></span>`;
+// a participe passé of a verb that takes être gets "(être)" (je suis venu)
+const chipHTML = (root) => (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${esc(c.text)}${c.k === "ppa" && usesEtre(root) ? " (être)" : ""}</span></span>`;
 // the total exceptions (être, avoir, aller, faire): no short forms, only the whole conjugation (hidden until the row is clicked), nothing highlighted
 const FULL_ROOTS = new Set(GROUPS.find((g) => g.id === "total").roots);
 function rowHTML(r) {
@@ -230,7 +233,7 @@ function rowHTML(r) {
   const rootFreq = freqSet.has(r);
   const anyFreq = members[r].some((m) => freqSet.has(m));
   const memHTML = mem.length
-    ? `<div class="mem">${mem.map((m) => `<a class="m${freqSet.has(m) ? " f1" : ""}" data-v="${esc(m)}">${esc(m)}<small> ${esc(RU[m] || "")}</small></a>`).join("")}</div>`
+    ? `<div class="mem">${mem.map((m) => `<a class="m${freqSet.has(m) ? " f1" : ""}" data-v="${esc(m)}">${esc(m)}<small> ${esc(RU[m] || "")}${usesEtre(m) ? " · être" : ""}</small></a>`).join("")}</div>`
     : "";
   const q = members[r].map((m) => m + " " + (RU[m] || "")).join(" ").toLowerCase();
   // cells to colour in the full conjugation: red ones as they are, green ones with a "g!" prefix
@@ -238,7 +241,7 @@ function rowHTML(r) {
   const note = r in REGULAR_MODELS ? "" : a.stat.cls === "e" ? `<span class="tag">présent как 1-я группа</span>` : a.stat.defective ? `<span class="tag">дефектный</span>` : "";
   return `<tr class="row${anyFreq ? " anyf" : ""}" data-root="${esc(r)}" data-mask="${esc(mask)}" data-q="${esc(q)}">` +
     `<td class="vn"><a class="m root${rootFreq ? " f1" : ""}" data-v="${esc(r)}">${esc(strip(r))}</a><div class="ru">${esc(RU[r] || "")}</div>${note}${memHTML}</td>` +
-    `<td class="chips">${full ? `<span class="small">спряжение целиком — нажмите на строку</span>` : a.chips.map(chipHTML).join("")}</td></tr>` +
+    `<td class="chips">${full ? `<span class="small">спряжение целиком — нажмите на строку</span>` : a.chips.map(chipHTML(r)).join("")}</td></tr>` +
     `<tr class="det" hidden><td colspan="2"><div class="conj"></div></td></tr>`;
 }
 const groupsHTML = GROUPS.filter((g) => g.roots.length).map((g) => {
@@ -255,6 +258,7 @@ for (const n of [...names, ...Object.keys(REGULAR_MODELS)]) {
   if (o["participe présent"]) d.ppr = o["participe présent"];
   if (o["participe passé"]) d.ppa = o["participe passé"];
   if (isRefl(n)) d.r = 1;
+  if (usesEtre(n)) d.e = 1;
   d.ru = RU[n] || "";
   VD[n] = d;
 }
@@ -358,7 +362,7 @@ function conj(name,mask){
   });
   h+='</tbody></table><div class="pp">';
   if(d.ppr) h+='<span>participe présent: '+pill("ppr:0",d.ppr,bold)+'</span>';
-  if(d.ppa) h+='<span>participe passé: '+pill("ppa:0",d.ppa,bold)+'</span>';
+  if(d.ppa) h+='<span>participe passé: '+pill("ppa:0",d.ppa,bold)+(d.e?" (être)":"")+'</span>';
   h+=sayBtn([d.ppr,d.ppa].filter(Boolean).join(", ")+".");
   return h+'</div>';
 }
@@ -452,10 +456,9 @@ const html = `<!DOCTYPE html>
 <p class="sub">Для каждого глагола показаны только ключевые формы, остальное строится по общим правилам. <span class="c l">Красным</span> выделено то, что по правилам не получается и его нужно запомнить, <span class="c d">зелёным</span> — формы, которые выводятся по правилу. Нажмите на строку или на глагол — откроется полное спряжение с теми же цветами.</p>
 <div class="how"><b>Что не показано, потому что выводится:</b>
 <ul>
-<li><b>nous</b> — если это форма je, у которой окончание заменено на -ons (je rends → nous rendons), или инфинитив без -er/-ir/-re/-oir + -ons (partir → partons, tenir → tenons);</li>
 <li><b>ils</b> — если это форма nous с -ent вместо -ons (nous rendons → ils rendent);</li>
 <li><b>futur</b> — если совпадает с инфинитивом (rendre → je rendrai; partir → je partirai);</li>
-<li>imparfait, conditionnel, subjonctif, impératif, participe présent, tu, il, vous — по общим правилам; в строке они появляются, только если от правила отступают.</li>
+<li><b>subjonctif présent</b> — основа <b>ils</b> (без -ent) + -e, -es, -e, -ent; а для nous и vous основа <b>nous</b> (без -ons) + -ions, -iez: ils prennent → que je prenne, но que nous prenions; ils doivent → que je doive, que nous devions.</li>
 </ul></div>
 <div class="bar"><div class="seg"><button data-m="freq" class="on">Самые частотные (~${FREQ_N})</button><button data-m="all">Все (${names.length})</button></div>
 <input id="q" placeholder="Поиск: глагол, его форма или перевод (comprendre, tiens, понимать)"><span id="cnt"></span></div>

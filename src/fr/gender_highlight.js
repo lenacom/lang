@@ -479,6 +479,12 @@ const NOUN_ENDING_RULES = [
   // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
   // "maison"), which the {2,} of the rule after it would not allow
   [/^(.{1,}?)(aison)$/, "f"],
+  // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
+  // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
+  [/^(.{1,}?)(ête)$/, "f"],
+  // -oie is feminine (joie, proie, voie, soie, courroie, oie; the one exception is
+  // "foie"): a longer ending than "ie" below, with a one-letter stem ("j" in "joie")
+  [/^(.{1,}?)(oie)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
@@ -630,6 +636,16 @@ function lookupGender(word, nounGender) {
 // separate word), so such a word is masculine by default
 const MASCULINE_AGENT_NOUNS = new Set(["enchanteur", "moqueur", "trompeur"]);
 
+// nouns that are used in both genders with different meanings (le tour = turn,
+// la tour = tower). The dictionary lists one gender only, so with an article of
+// the other gender the word was skipped and the highlight went to a neighbour
+// ("une tour forte" coloured "forte"). The article's gender wins here; with no
+// article gender (plural, elided) the dictionary's gender stays as before
+const DUAL_GENDER_NOUNS = new Set([
+  "tour", "livre", "mode", "poste", "garde", "page", "somme", "voile", "manche",
+  "moule", "vase", "mémoire", "poêle", "pendule", "solde", "mousse", "foudre",
+]);
+
 function lookupRawGender(word, nounGender) {
   const direct = nounGender.get(word);
   if (direct) return direct;
@@ -660,6 +676,11 @@ function lookupNounEntry(word, nounGender, cache) {
   if (cache && word in cache && isPureVerb(word, cache)) return undefined;
   const found = lookupGender(word, nounGender);
   if (!found) return undefined;
+  // a noun of both genders (le tour / la tour): the dictionary keeps only one,
+  // so after an article the article decides (see effectiveEntry)
+  if (DUAL_GENDER_NOUNS.has(word) || singularForms(word).some((f) => DUAL_GENDER_NOUNS.has(f))) {
+    return { ...found, dualGender: true };
+  }
   if (UNTAGGED_ADJECTIVE_WORDS.has(word)) return { ...found, isAdjective: true, isVerb: false };
   if (ADJECTIVE_FORMS.has(word) && !found.isAdjective) return { ...found, isAdjective: true };
   return found;
@@ -1077,9 +1098,34 @@ function verbNeighbourWords(tokens, articleIndex, candidate) {
 // an unmistakable finite verb: a form of être/avoir/aller or a word the cache
 // knows only as a verb (see isPureVerb)
 function hasVerbNeighbour(tokens, articleIndex, candidate, cache) {
-  return verbNeighbourWords(tokens, articleIndex, candidate).some(
-    (w) => w !== "" && (AUXILIARY_VERB_FORMS.has(w) || isPureVerb(w, cache)),
+  return (
+    verbNeighbourWords(tokens, articleIndex, candidate).some(
+      (w) => w !== "" && (AUXILIARY_VERB_FORMS.has(w) || isPureVerb(w, cache)),
+    ) ||
+    isFollowedByReflexive(tokens, candidate) ||
+    isPrecededByInvertedVerb(tokens, articleIndex)
   );
+}
+
+// "vois-tu la paille", "dit-il la vérité", "donne-moi la main": a verb with a
+// pronoun hooked on behind a hyphen (inversion, imperative) stands right before
+// the article. ("rendez-vous" is a noun)
+const INVERTED_VERB_RE =
+  /^(?!rendez-vous)\p{L}+(?:-t)?-(?:je|tu|il|elle|on|nous|vous|ils|elles|ce|moi|toi|lui|leur|y|en)$/iu;
+function isPrecededByInvertedVerb(tokens, articleIndex) {
+  let p = articleIndex - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  return p >= 0 && !startsGroup(tokens[articleIndex]) && INVERTED_VERB_RE.test(tokens[p]);
+}
+
+// "la foule se pressait", "la porte s’ouvre": the reflexive "se"/"s’" stands
+// between the subject and its verb, so the word right before it is the subject
+// noun, never the verb
+function isFollowedByReflexive(tokens, candidate) {
+  if (endsGroup(candidate.word)) return false;
+  let n = candidate.tokenIndex + 1;
+  while (n < tokens.length && /^\s+$/.test(tokens[n])) n++;
+  return n < tokens.length && /^s(?:e$|['’]\p{L})/iu.test(tokens[n]);
 }
 
 // prepositions that follow a bare noun ("femme de son frère", "peur de la
@@ -1868,6 +1914,7 @@ function isStaleCacheEntry(value) {
 // (plural article, elided "l'") it can't be told apart, so it's skipped.
 // Returns null when the entry doesn't fit the article
 function effectiveEntry(entry, expectedGender) {
+  if (entry.dualGender && expectedGender) return { ...entry, gender: expectedGender };
   if (!entry.gender) {
     return expectedGender ? { ...entry, gender: expectedGender } : null;
   }

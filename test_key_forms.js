@@ -23,6 +23,7 @@ function check(name, actual, expected) {
 // a verb that follows the rules: everything is derived, the forms are the ones to check
 check("tenir", table.tenir, [
   ["présent", "je tiens", 0],
+  ["présent", "nous tenons", 0],
   ["présent", "ils tiennent", 0],
   ["futur", "je tiendrai", 0],
   ["participe passé", "tenu", 0],
@@ -37,13 +38,19 @@ check("apprendre: own forms, elision", table.apprendre, [
   ["passé simple", "j’appris", 0],
 ]);
 check("prendre: the same colours", table.prendre.map((it) => it[2]), table.apprendre.map((it) => it[2]));
-// présent like the 1st group: only "je"
+// présent like the 1st group: only "je" (no "nous" either)
 check("ouvrir", table.ouvrir, [
   ["présent", "j’ouvre", 0],
   ["participe passé", "ouvert", 0],
   ["passé simple", "j’ouvris", 0],
 ]);
-check("a reflexive verb keeps its pronoun", table["se repentir"][0], ["présent", "je me repens", 0]);
+// a participe passé of a verb that takes être is marked: venir and all reflexive verbs; prévenir takes avoir
+check("venir: (être)", table.venir.find((it) => it[0] === "participe passé"), ["participe passé", "venu (être)", 0]);
+check("revenir: (être)", table.revenir.find((it) => it[0] === "participe passé")[1], "revenu (être)");
+check("prévenir: avoir, no mark", table["prévenir"].find((it) => it[0] === "participe passé")[1], "prévenu");
+check("a reflexive verb: (être)", table["se repentir"].find((it) => it[0] === "participe passé")[1], "repenti (être)");
+check("a verb with avoir: no mark", table.tenir.find((it) => it[0] === "participe passé")[1], "tenu");
+check("a reflexive verb keeps its pronoun",table["se repentir"][0], ["présent", "je me repens", 0]);
 // the h of haïr is aspirated: no elision (je hais, not j’hais)
 check("haïr: no elision before the aspirated h", table["haïr"].slice(0, 3).map((it) => it[1]), ["je hais", "nous haïssons", "haï"]);
 // a defective verb: what it has

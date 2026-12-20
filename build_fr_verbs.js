@@ -1,5 +1,5 @@
 const fs = require("fs");
-const { keyFormsTable } = require("./verb_key_forms.js");
+const { keyFormsTable, usesEtre, ETRE_VERBS } = require("./verb_key_forms.js");
 
 const SRC = "./src";
 const DEST = "./dest";
@@ -55,6 +55,10 @@ function vowelNounGenders() {
 let content = `const irregularVerbs = ${JSON.stringify(irregularVerbs)};`;
 content += "\r\n";
 content += `const irregularKeyForms = ${JSON.stringify(keyFormsTable(irregularVerbs))};`;
+content += "\r\n";
+// the verbs whose compound tenses take être: "(être)" is shown by their participe passé
+// (the irregular and reflexive ones, and the regular ones: arriver, entrer, rester, tomber ...)
+content += `const etreVerbs = ${JSON.stringify([...new Set([...Object.keys(irregularVerbs).filter(usesEtre), ...ETRE_VERBS])])};`;
 content += "\r\n";
 content += `const vowelNounGenders = ${JSON.stringify(vowelNounGenders())};`;
 content += "\r\n";

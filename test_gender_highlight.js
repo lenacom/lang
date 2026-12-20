@@ -215,6 +215,16 @@ const CASES = [
   ["ce jeune homme", `ce jeune ${m("homme")}`, "same with ce"],
   ["un _jeune_ homme", `un _jeune_ ${m("homme")}`, "same, with the italic markers"],
   ["il la porte", "il la porte", "porte is a finite form: pronoun + verb stays plain"],
+  ["la foule se pressait", `la ${f("foule")} se pressait`, "a reflexive se right behind the word: it is the subject noun, not a verb (fouler)"],
+  ["la foule s’approchait", `la ${f("foule")} s’approchait`, "same with the elided s’"],
+  ["une tour _forte_", `une ${f("tour")} _forte_`, "tour is both le tour and la tour: the article decides, not the dictionary's one gender"],
+  ["la tour forte", `la ${f("tour")} forte`, "same, la tour"],
+  ["le tour", `le ${m("tour")}`, "same, le tour"],
+  ["une mode", `une ${f("mode")}`, "another noun of both genders"],
+  ["vois-tu la paille qui",`vois-tu la ${f("paille")} qui`, "a verb with an inverted pronoun right before the article"],
+  ["donne-moi la paille", `donne-moi la ${f("paille")}`, "an imperative with a hyphenated pronoun before the article"],
+  ["vois-tu, la paille qui", "vois-tu, la paille qui", "a comma after the inverted verb: another clause, cautious"],
+  ["la foule, se pressait","la foule, se pressait", "a comma between: the old cautious behaviour"],
   ["je la crains", "je la crains", "crains is a finite form: stays plain"],
 
   // --- her report, 2026-12-17: no gender colour after "des" ---
@@ -260,6 +270,13 @@ for (const [phrase, expected, why] of CASES) {
 // --- the ending that points to the real gender of the noun is in bold ---
 // (the same table as markEnding in training/fr/fr_noun_gen.html)
 const BOLD_CASES = [
+  ["une tempête", `une <span class="f">temp<b>ête</b></span>`, "-ête is always feminine (tête, fête, tempête, bête, requête, conquête...)"],
+  ["la tête", `la <span class="f">t<b>ête</b></span>`, "a stem of one letter"],
+  ["la crête", `la <span class="f">cr<b>ête</b></span>`, "-ête, a stem of two letters"],
+  ["la joie", `la <span class="f">j<b>oie</b></span>`, "-oie is feminine, a longer ending than -ie (not jo<b>ie</b>)"],
+  ["une proie", `une <span class="f">pr<b>oie</b></span>`, "-oie again"],
+  ["le foie", `le <span class="m">foie</span>`, "the one masculine -oie: no bold, the ending gender does not match"],
+  ["le prophète",`le <span class="m">prophète</span>`, "-ète is not a reliable ending (poète, prophète m; planète, comète f): never bold"],
   ["la nation", `la <span class="f">na<b>tion</b></span>`, "feminine ending of a feminine noun"],
   ["les nations", `les <span class="f">na<b>tion</b>s</span>`, "a plural: the final s stays out of the bold ending"],
   ["des châteaux", `des <span class="m">chât<b>eau</b>x</span>`, "a plural in -x"],
