@@ -157,7 +157,7 @@ for (const m of Object.keys(REGULAR_MODELS)) { members[m] = [m]; freqSet.add(m);
 
 // ---------------------------------------------------------------- groups
 const GROUPS = [
-  { id: "regular", title: "Правильные глаголы: 1-я группа (parler), 2-я группа (finir)", blurb: "Для сравнения: так выглядят глаголы, спрягающиеся по общим правилам, — всё в них выводится, запоминать нечего. 1-я группа (-er) — большинство французских глаголов: je parle, nous parlons, ils parlent; futur от инфинитива (je parlerai). 2-я группа (-ir): je finis, nous finissons, ils finissent. Неправильные глаголы ниже отличаются от них отдельными формами.",
+  { id: "regular", title: "Правильные глаголы: 1-я группа (parler), 2-я группа (finir)", blurb: "Для сравнения: так выглядят глаголы, спрягающиеся по общим правилам.",
     roots: ["parler", "finir"] },
   { id: "total", title: "Полные исключения: être, avoir, aller, faire", blurb: "Не сводятся к общим правилам: проще выучить спряжение наизусть целиком.",
     roots: [...FULL_CONJUGATION_ROOTS] },
@@ -456,9 +456,11 @@ const html = `<!DOCTYPE html>
 <p class="sub">Для каждого глагола показаны только ключевые формы, остальное строится по общим правилам. <span class="c l">Красным</span> выделено то, что по правилам не получается и его нужно запомнить, <span class="c d">зелёным</span> — формы, которые выводятся по правилу. Нажмите на строку или на глагол — откроется полное спряжение с теми же цветами.</p>
 <div class="how"><b>Что не показано, потому что выводится:</b>
 <ul>
-<li><b>ils</b> — если это форма nous с -ent вместо -ons (nous rendons → ils rendent);</li>
+<li><b>ils</b> présent — если это форма <b>nous</b> с -ent вместо -ons (nous rendons → ils rendent);</li>
 <li><b>futur</b> — если совпадает с инфинитивом (rendre → je rendrai; partir → je partirai);</li>
-<li><b>subjonctif présent</b> — основа <b>ils</b> (без -ent) + -e, -es, -e, -ent; а для nous и vous основа <b>nous</b> (без -ons) + -ions, -iez: ils prennent → que je prenne, но que nous prenions; ils doivent → que je doive, que nous devions.</li>
+<li><b>imparfait</b> — основа из формы <b>nous</b> présent (без -ons): nous prenons → je prenais, nous prenions; nous faisons → je faisais (исключение — être: j’étais);</li>
+<li><b>passé simple</b> — если форма <b>je</b> получается из формы <b>nous</b> présent заменой -ons на -is: nous rendons → je rendis; nous partons → je partis; nous dormons → je dormis;</li>
+<li><b>subjonctif présent</b> — если формы <b>je</b>, <b>tu</b>, <b>il</b>, <b>ils</b> выводятся из формы <b>ils</b> présent (без -ent) + -e, -es, -e, -ent; если формы <b>nous</b> и <b>vous</b> выводятся из форм <b>nous</b> и <b>vous</b> présent (без -ons, -ez) + -ions, -iez: ils prennent → que je prenne, nous prenons → que nous prenions, vous prenez → que vous preniez; ils doivent → que je doive, nous devons → que nous devions.</li>
 </ul></div>
 <div class="bar"><div class="seg"><button data-m="freq" class="on">Самые частотные (~${FREQ_N})</button><button data-m="all">Все (${names.length})</button></div>
 <input id="q" placeholder="Поиск: глагол, его форма или перевод (comprendre, tiens, понимать)"><span id="cnt"></span></div>

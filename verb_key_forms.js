@@ -262,7 +262,11 @@ function analyze(r) {
   }
   // passé simple, participe passé
   const ps = o["passé simple"];
-  if (ps && ps[0]) push("ps", 0, lab(0, ps[0], refl), ["ps:0"]);
+  // (je rendis = nous rendons with -ons -> -is: not shown, the page states the rule)
+  if (ps && ps[0]) {
+    if (ps[0] === pr[3].replace(/ons$/, "is")) stat.hidden.push("passé simple");
+    else push("ps", 0, lab(0, ps[0], refl), ["ps:0"]);
+  }
   if (o["participe passé"]) push("ppa", 0, o["participe passé"], ["ppa:0"]);
 
   // ---- extra forms: rebuild every tense from the shown/derived stems and compare with the data

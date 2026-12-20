@@ -42,8 +42,15 @@ check("prendre: the same colours", table.prendre.map((it) => it[2]), table.appre
 check("ouvrir", table.ouvrir, [
   ["présent", "j’ouvre", 0],
   ["participe passé", "ouvert", 0],
-  ["passé simple", "j’ouvris", 0],
 ]);
+// passé simple is shown only when it is NOT nous présent with -ons -> -is
+const psOf = (n) => (table[n] || []).find((it) => it[0] === "passé simple");
+check("ps hidden: rendre (nous rendons -> je rendis)", psOf("rendre"), undefined);
+check("ps hidden: partir", psOf("partir"), undefined);
+check("ps shown: prendre (je pris)", psOf("prendre") && psOf("prendre")[1], "je pris");
+check("ps shown: mettre (je mis)", psOf("mettre") && psOf("mettre")[1], "je mis");
+check("ps shown: dire (je dis)", psOf("dire") && psOf("dire")[1], "je dis");
+check("ps shown: voir (je vis)", psOf("voir") && psOf("voir")[1], "je vis");
 // a participe passé of a verb that takes être is marked: venir and all reflexive verbs; prévenir takes avoir
 check("venir: (être)", table.venir.find((it) => it[0] === "participe passé"), ["participe passé", "venu (être)", 0]);
 check("revenir: (être)", table.revenir.find((it) => it[0] === "participe passé")[1], "revenu (être)");
