@@ -1,4 +1,4 @@
-﻿const infinitives = [];
+const infinitives = [];
 const formToInfinitives = {};
 const endingToVerbType = {};
 const endingToTenses = {};
@@ -389,19 +389,17 @@ const NOUN_ENDING_RULES = [
   // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
   // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
   [/^(.{1,}?)(ête)$/, "f"],
-  // -oie is feminine (joie, proie, voie, soie, courroie, oie; the one exception is
-  // "foie"): a longer ending than "ie" below, with a one-letter stem ("j" in "joie")
-  [/^(.{1,}?)(oie)$/, "f"],
-  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
-  // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
-  [/^(.{1,}?)(ée)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
-  [/^(.{2,}?)(gramme|ment)$/, "m"],
+  [/^(.{2,}?)(ment)$/, "m"],
   // -aut / -out are always masculine (saut, défaut, atout, égout): a longer ending than "ut" below
   [/^(.{1,}?)(aut|out)$/, "m"],
   // -ien / -iel are masculine (chien, bien, ciel, miel): longer endings than "en" / "el" below
   [/^(.{1,}?)(ien|iel)$/, "m"],
+  // -teur / -seur are masculine (acteur, docteur, professeur, danseur: 96%, agent nouns with a
+  // feminine in -trice / -euse); the exceptions: hauteur, lenteur, senteur, épaisseur, grosseur
+  [/^(.{1,}?)(teur|seur)$/, "m"],
   [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
   [/^(.{1,}?[^i])(on)$/, "m"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],

@@ -1,4 +1,4 @@
-﻿<html>
+<html>
   <head>
     <title>Род французских существительных</title>
     <meta charset="UTF-8" />
@@ -50,7 +50,7 @@
       nouns.forEach(it => {
         let skip = it[0].length < 3 && it[0] !== "an";
         if (it[0].length > 9 ) {
-          ["ion", "esse", "ence", "ense", "ête", "té","ade", "aison", "ance", "esse", "ine", "ison", "tude", "ose", "sion", "tion", "ure", "aille", "eille", "elle", "enne", "ère", "ette", "euse", "ie", "ille", "ise", "ière", "onne", "trice"].forEach(ending => {
+          ["ion", "esse", "ence", "ête", "té","ade", "aison", "ance", "esse", "ine", "ison", "tude", "ose", "sion", "tion", "ure", "aille", "eille", "elle", "enne", "ère", "ette", "euse", "ie", "ille", "ise", "ière", "onne", "trice"].forEach(ending => {
             if (it[0].endsWith(ending) && it[2] == "f") {
               console.log(it[0])
               skip = true;
@@ -58,7 +58,7 @@
             }
           });
           if (!skip) {
-            ["it","ir","ou","au","o", "eu", "ut","at","in","ent", "ing", "age", "ard", "aire", "eau", "ème", "gramme", "isme", "ment", "ot", "on", "ail", "al", "eil", "el", "en", "er", "et", "eur", "i", "il", "is", "ier", "oir", "teur", "u", "é", "ing"].forEach(ending => {
+            ["it","ir","ou","au","o", "eu", "ut","at","in","ent", "ing", "age", "ard", "aire", "eau", "ème", "isme", "ment", "ot", "on", "ail", "al", "eil", "el", "en", "er", "et", "eur", "i", "il", "is", "ier", "oir", "teur", "u", "é", "ing"].forEach(ending => {
               if (it[0].endsWith(ending) && it[2] == "m") {
                 console.log(it[0])
                 skip = true;
@@ -81,21 +81,19 @@
           [/^(.{1,}?)(aison)$/, "$1<span class='f'>$2</span>"],
           // -ête is always feminine (tête, fête, bête, tempête); a one-letter stem again
           [/^(.{1,}?)(ête)$/, "$1<span class='f'>$2</span>"],
-          // -oie is feminine (joie, proie, voie, soie; exception: foie): longer than "ie" below
-          [/^(.{1,}?)(oie)$/, "$1<span class='f'>$2</span>"],
           [
-            /^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/,
+            /^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/,
             "$1<span class='f'>$2</span>",
           ],
           [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "$1<span class='f'>$2</span>"],
-          // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
-          [/^(.{1,}?)(ée)$/, "$1<span class='f'>$2</span>"],
           // before the rule below: its "ent" would otherwise take the end of "-ment"
-          [/^(.{2,}?)(gramme|ment)$/, "$1<span class='m'>$2</span>"],
+          [/^(.{2,}?)(ment)$/, "$1<span class='m'>$2</span>"],
           // -aut / -out are always masculine (saut, défaut, atout, égout): a longer ending than "ut" below
           [/^(.{1,}?)(aut|out)$/, "$1<span class='m'>$2</span>"],
           // -ien / -iel are masculine (chien, bien, ciel, miel): longer endings than "en" / "el" below
           [/^(.{1,}?)(ien|iel)$/, "$1<span class='m'>$2</span>"],
+          // -teur / -seur are masculine (acteur, docteur, professeur; exceptions: hauteur, lenteur, épaisseur)
+          [/^(.{1,}?)(teur|seur)$/, "$1<span class='m'>$2</span>"],
           [
             /^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/,
             "$1<span class='m'>$2</span>",

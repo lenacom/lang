@@ -1,4 +1,4 @@
-﻿const fs = require("fs");
+const fs = require("fs");
 const path = require("path");
 
 const GENDER_ARTICLES = new Set([
@@ -80,7 +80,8 @@ const UNTAGGED_ADJECTIVE_WORDS = new Set([
 // gender-neutral - trigger a noun search, but never reveal m/f themselves
 const PLURAL_ARTICLES = new Set([
   "les", "des", "ses", "ces", "mes", "tes", "votre", "notre", "vos", "nos",
-  "leur", "leurs", "aux", "quelques",
+  "leur", "leurs", "aux", "quelques", "plusieurs",
+  "certains", "certaines", "divers", "diverses",
   ...FRENCH_NUMBER_WORDS,
 ]);
 const ARTICLE_GENDER = {
@@ -220,10 +221,24 @@ const AVOIR_FORMS = new Set([
   "eusse", "eusses", "eût", "eussions", "eussiez", "eussent",
   "avoir", "ayant", "eu", "eue", "eues",
 ]);
+// a form of être works the same way for the noun of a status or a profession that
+// stands without an article ("il était prophète", "elle était veuve", "ils sont
+// frères"): only the first word after it, and only an unambiguous noun. Not "été"
+// and "étant" (the noun "été" = summer follows "a" as in "il a été")
+const ETRE_FORMS = new Set([
+  "suis", "es", "est", "sommes", "êtes", "sont",
+  "étais", "était", "étions", "étiez", "étaient",
+  "fus", "fut", "fûmes", "fûtes", "furent",
+  "serai", "seras", "sera", "serons", "serez", "seront",
+  "serais", "serait", "serions", "seriez", "seraient",
+  "sois", "soit", "soyons", "soyez", "soient",
+  "fusse", "fusses", "fût", "fussions", "fussiez", "fussent",
+  "être",
+]);
 // a short form is also another word when written with a capital: a capital
 // "A" opening a sentence is the preposition "à", so only the lowercase
-// spelling counts
-const AVOIR_LOWERCASE_ONLY = new Set(["a", "as", "ai", "eu"]);
+// spelling counts ("Est" = the east, "Es" ...)
+const AVOIR_LOWERCASE_ONLY = new Set(["a", "as", "ai", "eu", "es", "est"]);
 // "j’ai" and "n’ai" carry the pronoun/negation fused to the verb ("n’ayez")
 const AVOIR_ELISION_RE = /^[jn]['’]/iu;
 const AVOIR_INVERSION_RE = /-(?:t-)?(?:je|tu|il|elle|on|nous|vous|ils|elles)$/iu;
@@ -241,7 +256,7 @@ function isAvoirTrigger(tokens, i) {
   // pronoun fused behind the verb
   const form = bare.replace(AVOIR_ELISION_RE, "").replace(AVOIR_INVERSION_RE, "");
   const lower = form.toLowerCase();
-  if (!AVOIR_FORMS.has(lower)) return null;
+  if (!AVOIR_FORMS.has(lower) && !ETRE_FORMS.has(lower)) return null;
   if (AVOIR_LOWERCASE_ONLY.has(lower) && form !== lower) return null;
   let negated = /^n['’]/iu.test(bare);
   // a negation that is already closed in front of avoir belongs to another
@@ -264,7 +279,7 @@ function isAvoirTrigger(tokens, i) {
       return null;
     }
   }
-  return { negated };
+  return { negated, etre: ETRE_FORMS.has(lower) };
 }
 // "de"/"à" get the same 3-word adjective lookahead as articles (e.g. "de
 // haute naissance", "à haute voix") - the other prepositions stay at 1
@@ -299,7 +314,7 @@ const NOUN_GUARANTEED_PREPOSITIONS = new Set([
   "à", "de", "sur", "en", "comme", "par", "avec", "dans", "depuis",
   "entre", "contre", "chez", "vers", "sous", "pendant", "parmi", "selon",
   "dès", "durant", "envers", "hors", "sauf",
-  "malgré",
+  "malgré", "devant", "derrière",
 ]);
 // most noun/verb and noun/adjective ambiguity (e.g. "grand", "porter") is
 // detected from Yandex's own part-of-speech data instead (see
@@ -482,19 +497,17 @@ const NOUN_ENDING_RULES = [
   // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
   // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
   [/^(.{1,}?)(ête)$/, "f"],
-  // -oie is feminine (joie, proie, voie, soie, courroie, oie; the one exception is
-  // "foie"): a longer ending than "ie" below, with a one-letter stem ("j" in "joie")
-  [/^(.{1,}?)(oie)$/, "f"],
-  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|ense|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
+  [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
-  // -ée is feminine (entrée, journée, idée, fée; exceptions: musée, lycée)
-  [/^(.{1,}?)(ée)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
-  [/^(.{2,}?)(gramme|ment)$/, "m"],
+  [/^(.{2,}?)(ment)$/, "m"],
   // -aut / -out are always masculine (saut, défaut, atout, égout): a longer ending than "ut" below
   [/^(.{1,}?)(aut|out)$/, "m"],
   // -ien / -iel are masculine (chien, bien, ciel, miel): longer endings than "en" / "el" below
   [/^(.{1,}?)(ien|iel)$/, "m"],
+  // -teur / -seur are masculine (acteur, docteur, professeur, danseur: 96%, agent nouns with a
+  // feminine in -trice / -euse); the exceptions: hauteur, lenteur, senteur, épaisseur, grosseur
+  [/^(.{1,}?)(teur|seur)$/, "m"],
   [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
   [/^(.{1,}?[^i])(on)$/, "m"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
@@ -790,6 +803,7 @@ function findArticleInfo(tokens, i, cache) {
   let isPluralArticle = false;
   let isPrepositionTrigger = false;
   let isAvoir = false;
+  let isEtre = false;
   let avoirNegated = false;
   let expectedGender = null;
 
@@ -822,6 +836,7 @@ function findArticleInfo(tokens, i, cache) {
     if (avoir) {
       isPrepositionTrigger = true;
       isAvoir = true;
+      isEtre = avoir.etre;
       avoirNegated = avoir.negated;
     }
   }
@@ -1049,6 +1064,7 @@ function findArticleInfo(tokens, i, cache) {
     candidates,
     mustBeNoun,
     isAvoir,
+    isEtre,
     phraseEnds,
   };
 }
@@ -1243,6 +1259,7 @@ function highlightNounGender(line, nounGender, cache) {
       candidates,
       mustBeNoun,
       isAvoir,
+      isEtre,
     } = info;
     const isTout = TOUT_FORMS.has(cleanWord(articlePrefix));
     const isSuperlative =
@@ -1305,7 +1322,23 @@ function highlightNounGender(line, nounGender, cache) {
       if (isTout && foundEntry && !foundEntry.gender) {
         continue;
       }
-      const rawEntry = foundEntry && effectiveEntry(foundEntry, expectedGender);
+      let rawEntry = foundEntry && effectiveEntry(foundEntry, expectedGender);
+      // the dictionary gives a noun one gender, but an adjective used as a noun
+      // ("le mort s’assit", la mort) or any noun of both genders can have either, so
+      // when the noun is certain - behind a preposition, or with an unmistakable verb
+      // next to it - the article decides, whatever kind of word the dictionary says
+      if (
+        !rawEntry &&
+        foundEntry &&
+        expectedGender &&
+        candidate === candidates[0] &&
+        (mustBeNoun ||
+          (!foundEntry.isInfinitive &&
+            !cleaned.endsWith("ant") &&
+            hasVerbNeighbour(tokens, i, candidate, cache)))
+      ) {
+        rawEntry = { ...foundEntry, gender: expectedGender };
+      }
       if (!rawEntry) {
         continue;
       }
@@ -1340,6 +1373,14 @@ function highlightNounGender(line, nounGender, cache) {
         entry = { ...entry, isVerb: false };
       }
       // after a form of avoir only an unambiguous noun counts (see isAvoirTrigger)
+      // behind être a participle is the verb ("est venue", "est mise", "est arrivée"),
+      // even when it is also a noun
+      if (
+        isEtre &&
+        (PARTICIPLE_ONLY_FORMS.has(cleaned) || PAST_PARTICIPLE_ENDING_RE.test(cleaned))
+      ) {
+        continue;
+      }
       if (isAvoir && (entry.isAdjective || entry.isVerb)) {
         continue;
       }

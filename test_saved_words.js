@@ -1,4 +1,4 @@
-﻿// Tests for the logic of the helper (src/fr/verbs_code.js): where a saved word
+// Tests for the logic of the helper (src/fr/verbs_code.js): where a saved word
 // stands in the text of the chapter (it is underlined there), how a selection
 // is matched to it (the "Удалить" button), how the sentence of the "Учить"
 // dialog underlines the word, and the speech (choice of the voice, the silent
@@ -223,14 +223,14 @@ check("gender: a phrase of two nouns",
   'le <span class="m">ch<b>at</b></span> de la <span class="f">vois<b>ine</b></span>');
 check("gender: an elided \"d'une\"",
   paint("avoir peur d'une bonne idée"),
-  'avoir peur d\'une <span class="f">bonne id<b>ée</b></span>');
+  'avoir peur d\'une <span class="f">bonne idée</span>');
 check("gender: stops before a comma",
   paint("un chat, une chatte"),
   'un <span class="m">ch<b>at</b></span>, une <span class="f">chatte</span>');
 check("gender: stops before a pronoun or a verb form of être",
   paint("la porte est ouverte"), 'la <span class="f">porte</span> est ouverte');
 check("gender: mon + a feminine noun with a vowel",
-  paint("mon idée"), 'mon <span class="f">id<b>ée</b></span>');
+  paint("mon idée"), 'mon <span class="f">idée</span>');
 check("gender: mon + a masculine noun with a vowel",
   paint("mon égard"), 'mon <span class="m">ég<b>ard</b></span>');
 check("gender: mon + an unknown noun with a vowel is left alone",
@@ -435,13 +435,13 @@ check("speech: late voices - no second wake-up", w.spoken.length, 3);
 {
   const panel = (text, genderCode, pos) =>
     fn("getTranslationHTML")([{ text, ts: "", tr: [{ text: "x" }], gen: genderCode ? { code: genderCode } : undefined, pos: { code: pos } }]);
-  const noun = panel("entrée", "f", "noun");
-  check("panel noun: the ending in bold, the rest not", noun.includes('<span class="f">entr<b>ée</b></span>'), true);
+  const noun = panel("nation", "f", "noun");
+  check("panel noun: the ending in bold, the rest not", noun.includes('<span class="f">na<b>tion</b></span>'), true);
   check("panel noun: the whole word is not bold", noun.includes('<b class="f">'), false);
   check("panel noun: the gender letter stays", noun.includes('<span class="f">f</span>'), true);
-  const exception = panel("musée", "m", "noun");
-  check("panel noun: an exception (-ée but masculine) has no bold ending",
-    exception.includes('<span class="m">musée</span>'), true);
+  const exception = panel("avion", "m", "noun");
+  check("panel noun: an exception (-ion but masculine) has no bold ending",
+    exception.includes('<span class="m">avion</span>'), true);
   check("panel word: a verb stays bold as a whole", panel("vendre", null, "vrb").includes("<b>vendre</b>"), true);
 }
 
