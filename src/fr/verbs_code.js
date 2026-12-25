@@ -379,8 +379,10 @@ function escHtml(text) {
 //
 // The probable gender of a noun from its ending, the same table as
 // markEnding in training/fr/fr_noun_gen.html: the first rule that matches
-// decides, the 2nd group of it is the ending. A noun whose ending points to
-// its real gender gets that ending in bold (see boldNounEnding)
+// decides, the 2nd group of it is the ending. The ending of a noun is shown in
+// bold (see boldNounEnding); when it points to another gender than the noun's
+// (an exception: "hauteur" f, "avion" m) it is coloured by the gender of the
+// ending, so the exception is visible
 const NOUN_ENDING_RULES = [
   // -aison is always feminine (maison, raison, saison, liaison, livraison...):
   // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
@@ -405,14 +407,17 @@ const NOUN_ENDING_RULES = [
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
 ];
 
-// [start, end] of the ending in `text` that is shown in bold: the ending of its
-// last word, only when the gender it points to is the `gender` of the noun.
-// null when there is none
+// [start, end, endingGender] of the ending in `text` that is shown in bold: the
+// ending of its last word, with the gender it points to (it can differ from the
+// `gender` of the noun). null when there is none
 function nounEndingRange(text, gender) {
   if (gender !== "m" && gender !== "f") return null;
   const lastWord = /([\p{L}\p{M}]+)[^\p{L}\p{M}]*$/u.exec(text);
   if (!lastWord) return null;
   const word = lastWord[1].toLowerCase();
+  // frère, père: the masculine is obvious, their -ère is not shown (the same
+  // list is in src/fr/gender_highlight.js)
+  if (/^(frère|père)s?$/.test(word)) return null;
   const find = (w) => {
     for (const [regexp, endingGender] of NOUN_ENDING_RULES) {
       const match = regexp.exec(w);
@@ -422,19 +427,29 @@ function nounEndingRange(text, gender) {
   };
   // a plural ("actions", "châteaux") is read by its singular, the final s/x
   // stays outside the bold ending; a word that is only itself ending in -s
-  // ("souris") is read as it is
-  const singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
-  const found = singular ?? find(word);
-  if (!found || found.endingGender !== gender) return null;
+  // ("parvis", "tapis", "souris") is read as it is: when the word as it is has
+  // an ending, it wins over the singular reading (a plural "amis" then has its
+  // -s inside the bold -is, which is harmless)
+  let singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
+  const asIs = find(word);
+  if (asIs) singular = null;
+  const found = singular ?? asIs;
+  if (!found) return null;
   const end = lastWord.index + lastWord[1].length - (singular ? 1 : 0);
-  return [end - found.length, end];
+  return [end - found.length, end, found.endingGender];
 }
 
-// `text` as HTML (escaped), its ending in bold when it matches the gender
+// the <b> that opens a bold ending: plain when the ending points to the gender
+// of the noun, in the colour of its own gender when it does not (an exception)
+function endingOpenTag(endingGender, gender) {
+  return endingGender === gender ? "<b>" : `<b class="${endingGender}">`;
+}
+
+// `text` as HTML (escaped), its ending in bold
 function boldNounEnding(text, gender) {
   const range = nounEndingRange(text, gender);
   if (!range) return escHtml(text);
-  return `${escHtml(text.slice(0, range[0]))}<b>${escHtml(text.slice(range[0], range[1]))}</b>${escHtml(text.slice(range[1]))}`;
+  return `${escHtml(text.slice(0, range[0]))}${endingOpenTag(range[2], gender)}${escHtml(text.slice(range[0], range[1]))}</b>${escHtml(text.slice(range[1]))}`;
 }
 
 // where the word (or phrase) stands in the sentence it was saved from:
@@ -473,11 +488,12 @@ function sentenceWithUnderline(sentence, forms, genders = null) {
   if (ranges.length === 0) {
     return `${escHtml(sentence.slice(0, found.index))}<u>${escHtml(sentence.slice(found.index, end))}</u>${escHtml(sentence.slice(end))}`;
   }
-  // the ending of each coloured noun that matches its gender is in bold
+  // the ending of each coloured noun is in bold (in its own colour when it
+  // points to another gender than the noun's)
   const bolds = ranges
     .map(([a, b, gender]) => {
       const bold = nounEndingRange(sentence.slice(a, b), gender);
-      return bold ? [a + bold[0], a + bold[1]] : null;
+      return bold ? [a + bold[0], a + bold[1], endingOpenTag(bold[2], gender)] : null;
     })
     .filter(Boolean);
   // cut at every border, each piece wrapped in what it lies in
@@ -487,10 +503,10 @@ function sentenceWithUnderline(sentence, forms, genders = null) {
   const pieceHTML = (from, to) => {
     let html = "";
     let pos = from;
-    for (const [a, b] of bolds) {
+    for (const [a, b, open] of bolds) {
       const [s, e] = [Math.max(a, from), Math.min(b, to)];
       if (s >= e) continue;
-      html += `${escHtml(sentence.slice(pos, s))}<b>${escHtml(sentence.slice(s, e))}</b>`;
+      html += `${escHtml(sentence.slice(pos, s))}${open}${escHtml(sentence.slice(s, e))}</b>`;
       pos = e;
     }
     return html + escHtml(sentence.slice(pos, to));
@@ -1470,7 +1486,7 @@ function highlightGender(text, genders = null) {
         // is only put in when it is plain text
         const range = before.includes("<") ? null : nounEndingRange(before, marker);
         const shown = range
-          ? `${before.slice(0, range[0])}<b>${before.slice(range[0], range[1])}</b>${before.slice(range[1])}`
+          ? `${before.slice(0, range[0])}${endingOpenTag(range[2], marker)}${before.slice(range[0], range[1])}</b>${before.slice(range[1])}`
           : before;
         return `<span class="${marker === "m" ? "m" : "f"}">${shown}${marker}</span>`;
       },
@@ -1850,27 +1866,6 @@ function participleAgreementMatches(form, text) {
   return ["", "e", "s", "es"].some((agreement) => form + agreement === text);
 }
 
-// The key forms of an irregular verb (irregularKeyForms, built by build_fr_verbs.js
-// - the same ones as on the learning page fr_irregular_verbs_stems.html): the few
-// forms to memorise, the others are rebuilt by the general rules. A form that
-// follows no rule is red (learn it by heart), one that follows a rule is green.
-// "" when the verb has none (a regular verb; être, avoir, aller, faire - those
-// are learnt whole)
-function keyFormsHTML(infinitive, type) {
-  if (type !== "irregular" || typeof irregularKeyForms === "undefined") return "";
-  const forms = irregularKeyForms[infinitive];
-  if (!forms?.length) return "";
-  const pill = (red) =>
-    `display: inline-block; padding: 0 0.31rem; border-radius: 0.31rem; border: 1px solid ${red ? "#c25b5b" : "#4f9a58"}; color: ${red ? "#ff9a9a" : "#a5dba9"}; background-color: ${red ? "#4a1f1f" : "#1f3d24"};${red ? " font-weight: bold;" : ""}`;
-  const items = forms
-    .map(
-      ([tense, text, red]) =>
-        `<div style="margin: 0 0.63rem 0.31rem 0;"><div style="font-size: 0.75rem; opacity: 0.7;">${tense}</div><span style="${pill(red)}">${escHtml(text)}</span></div>`,
-    )
-    .join("");
-  return `<div style="display: flex; flex-wrap: wrap; align-items: flex-end; margin: 0.31rem 0 0.63rem 0;">${items}</div>`;
-}
-
 // the compound tenses of the verb are made with être (etreVerbs, built by build_fr_verbs.js)
 function usesEtreVerb(infinitive) {
   return typeof etreVerbs !== "undefined" && etreVerbs.includes(infinitive);
@@ -1927,7 +1922,6 @@ function getConjugationHTML(text, data, { showToggle = true } = {}) {
       ${infinitive + (type === "irregular" ? "*" : "")}
       ${showToggle ? `<button style="border-radius:0.31rem; padding:0.31rem; margin:0;" class="${prefix("conjugation")}" onClick="${onClick}">Меньше</button>` : ""}
       </div>
-      ${keyFormsHTML(infinitive, type)}
       ${tensesHTML.join("")}`;
     })
     .join("<hr/>")

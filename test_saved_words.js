@@ -83,7 +83,7 @@ check("underline: nothing without a sentence", underline("", ["chat"]), "");
 // the nouns the chapter coloured in the sentence are coloured in it too
 check("sentence nouns: coloured, the word underlined",
   underline("Le chat mange la souris.", ["mange"], [[3, 7, "m"], [17, 23, "f"]]),
-  'Le <span class="m">ch<b>at</b></span> <u>mange</u> la <span class="f">souris</span>.');
+  'Le <span class="m">ch<b>at</b></span> <u>mange</u> la <span class="f">sour<b class="m">is</b></span>.');
 check("sentence nouns: the underlined word is a coloured noun",
   underline("Le chat dort.", ["chat"], [[3, 7, "m"]]),
   'Le <u><span class="m">ch<b>at</b></span></u> dort.');
@@ -257,8 +257,8 @@ check("gender: ranges are escaped", paint("a<b", { n: 3, r: [[0, 1, "m"]] }),
 // the ending that points to the real gender of the noun (as in fr_noun_gen) is in bold
 check("ending: feminine ending of a feminine noun", paint("la nation"), 'la <span class="f">na<b>tion</b></span>');
 check("ending: only the last word of the phrase", paint("une belle maison"), 'une <span class="f">belle m<b>aison</b></span>');
-check("ending: the ending points to the other gender - not bold",
-  paint("la souris"), 'la <span class="f">souris</span>');
+check("ending: the ending points to the other gender - in the colour of that gender",
+  paint("la souris"), 'la <span class="f">sour<b class="m">is</b></span>');
 check("ending: a plural, the final s stays out of the bold ending",
   paint("les nations", { n: 11, r: [[4, 11, "f"]] }), 'les <span class="f">na<b>tion</b>s</span>');
 check("ending: -ment as a whole, not only -ent", paint("le commencement"), 'le <span class="m">commence<b>ment</b></span>');
@@ -440,29 +440,15 @@ check("speech: late voices - no second wake-up", w.spoken.length, 3);
   check("panel noun: the whole word is not bold", noun.includes('<b class="f">'), false);
   check("panel noun: the gender letter stays", noun.includes('<span class="f">f</span>'), true);
   const exception = panel("avion", "m", "noun");
-  check("panel noun: an exception (-ion but masculine) has no bold ending",
-    exception.includes('<span class="m">avion</span>'), true);
+  check("panel noun: an exception (-ion but masculine) - the ending is feminine-coloured",
+    exception.includes('<span class="m">av<b class="f">ion</b></span>'), true);
   check("panel word: a verb stays bold as a whole", panel("vendre", null, "vrb").includes("<b>vendre</b>"), true);
 }
 
-// ---- the key forms of an irregular verb, in the helper and in the study dialog ----
+// ---- elision before a verb form ----
 {
-  sandbox.irregularKeyForms = {
-    tenir: [["présent", "je tiens", 0], ["participe passé", "tenu", 1]],
-  };
-  const block = fn("keyFormsHTML")("tenir", "irregular");
-  check("key forms: the block is there, with no description text",
-    [block !== "", block.includes("Ключевые"), block.includes("запомнить")], [true, false, false]);
-  check("key forms: a form with its tense",
-    block.includes(">présent</div><span") && block.includes(">je tiens</span>"), true);
-  check("key forms: green for a rule, red for a form to learn",
-    [block.includes("#4f9a58"), block.includes("#c25b5b")], [true, true]);
-  check("key forms: not for a regular verb", fn("keyFormsHTML")("tenir", "regular"), "");
-  check("key forms: not for a verb without them", fn("keyFormsHTML")("être", "irregular"), "");
   check("elision: j’ai, s’asseoir, but none before the aspirated h of haïr",
     ["ai", "asseoir", "hais", "haïssons", "parle"].map((it) => fn("startsWithVowel")(it)), [true, true, false, false, false]);
-  delete sandbox.irregularKeyForms;
-  check("key forms: no table at all - no block", fn("keyFormsHTML")("tenir", "irregular"), "");
 }
 
 console.log(failed ? `\n${failed} test(s) FAILED` : "all saved-words tests passed");

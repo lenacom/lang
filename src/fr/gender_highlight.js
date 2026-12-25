@@ -65,6 +65,7 @@ const UNTAGGED_ADJECTIVE_WORDS = new Set([
   "grand", "grande", "grands", "grandes",
   "petit", "petite", "petits", "petites",
   "bon", "bonne", "bons", "bonnes",
+  "meilleur", "meilleure", "meilleurs", "meilleures",
   "mauvais", "mauvaise", "mauvaises",
   "vieux", "vieil", "vieille", "vieilles",
   "jeune", "jeunes",
@@ -113,9 +114,14 @@ const NOUN_GUARANTEEING_DETERMINERS = new Set([
   // "les" - when "les" is a pronoun ("de les voir") it does not contract, so
   // neither can ever stand in front of a verb; "quelques" is a determiner only
   "des", "aux", "quelques",
-  // always a determiner ("chaque nuit")
-  "chaque",
+  // always a determiner ("chaque nuit", "diverses tâches")
+  "chaque", "divers", "diverses",
 ]);
+// "plusieurs"/"certains"/"certaines" are determiners ("plusieurs tâches") but
+// also pronouns ("plusieurs sont venus", "certains disent"). A pronoun is
+// followed by a verb, which ends in -nt, never in -s/-x, so a word in -s/-x
+// right after them is the noun even when it is also a verb form ("tâches")
+const QUANTIFIER_PRONOUN_FORMS = new Set(["plusieurs", "certains", "certaines"]);
 // "quel"/"quelle"/"quels"/"quelles" are determiners ("de quelle mort") but,
 // like "ce", can be followed by être ("quel est ton nom") - handled together
 // with "ce" below
@@ -179,7 +185,7 @@ const IRREGULAR_VERBS = JSON.parse(
 // participle ("craint", "fait"): "il a fait" is the verb, whereas "il a crainte"
 // is the noun - a participle takes an agreement ending only when its object
 // stands in front of the auxiliary ("la peur qu’il a crainte"), which is rare
-const { PARTICIPLE_ONLY_FORMS, AGREEING_PARTICIPLE_ONLY_FORMS } = (() => {
+const { PARTICIPLE_ONLY_FORMS, AGREEING_PARTICIPLE_ONLY_FORMS, ALL_PARTICIPLE_FORMS } = (() => {
   const participles = new Set();
   const agreeing = new Set();
   const finite = new Set();
@@ -202,6 +208,9 @@ const { PARTICIPLE_ONLY_FORMS, AGREEING_PARTICIPLE_ONLY_FORMS } = (() => {
   return {
     PARTICIPLE_ONLY_FORMS: withoutFinite(participles),
     AGREEING_PARTICIPLE_ONLY_FORMS: withoutFinite(agreeing),
+    // every participle, also the ones spelled like a finite form ("pris", "dit",
+    // "mis"): right behind a form of avoir/être that is what they are
+    ALL_PARTICIPLE_FORMS: participles,
   };
 })();
 
@@ -487,8 +496,10 @@ const LEADING_ELISION_CAPTURE_RE = /^((?:l|d|qu|n|s|j|m|t|c)['’])/iu;
 // The probable gender of a noun from its ending - the same table as
 // markEnding in training/fr/fr_noun_gen.html and NOUN_ENDING_RULES in
 // verbs_code.js: the first rule that matches decides, the 2nd group is the
-// ending. When it points to the real gender of the noun, the ending is shown
-// in bold
+// ending. The ending is shown in bold; when it points to the real gender of the
+// noun it keeps the colour of the word, otherwise (an exception: "hauteur" f,
+// "avion" m) it is coloured by the gender the ending points to, so the
+// exception is visible
 const NOUN_ENDING_RULES = [
   // -aison is always feminine (maison, raison, saison, liaison, livraison...):
   // a longer ending than "ison" below, and it needs a stem of 1 letter ("m" in
@@ -513,12 +524,19 @@ const NOUN_ENDING_RULES = [
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
 ];
 
-// the highlighted noun with its matching ending in <b>; a plural
+// frère, père (and beau-père, grand-père...): the masculine is obvious, there is
+// nothing to memorise, so their feminine-looking ending (-ère) is not shown.
+// The same list is in src/fr/verbs_code.js
+const NO_ENDING_WORDS_RE = /(^|-)(frère|père)s?$/;
+
+// the highlighted noun with its ending in <b> (<b class="m|f"> in the colour of
+// the ending's gender when that differs from the noun's); a plural
 // ("actions", "châteaux") is read by its singular, the final s/x stays outside
 // the bold ending, a word that is only itself ending in -s ("souris") is read
 // as it is
 function withBoldEnding(noun, gender) {
   const word = noun.toLowerCase();
+  if (NO_ENDING_WORDS_RE.test(word)) return noun;
   const find = (w) => {
     for (const [regexp, endingGender] of NOUN_ENDING_RULES) {
       const match = regexp.exec(w);
@@ -526,11 +544,17 @@ function withBoldEnding(noun, gender) {
     }
     return null;
   };
-  const singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
-  const found = singular ?? find(word);
-  if (!found || found.endingGender !== gender) return noun;
+  let singular = word.length > 3 && /[sx]$/.test(word) ? find(word.slice(0, -1)) : null;
+  const asIs = find(word);
+  // "parvis", "tapis", "souris": the -s belongs to the word, not to a plural of
+  // "parvi" - when the word as it is has an ending, it is read as it is (a
+  // plural "amis" then has its -s inside the bold -is, which is harmless)
+  if (asIs) singular = null;
+  const found = singular ?? asIs;
+  if (!found) return noun;
   const end = noun.length - (singular ? 1 : 0);
-  return `${noun.slice(0, end - found.length)}<b>${noun.slice(end - found.length, end)}</b>${noun.slice(end)}`;
+  const open = found.endingGender === gender ? "<b>" : `<b class="${found.endingGender}">`;
+  return `${noun.slice(0, end - found.length)}${open}${noun.slice(end - found.length, end)}</b>${noun.slice(end)}`;
 }
 
 function extractHighlightSpan(rawToken) {
@@ -706,6 +730,19 @@ function isUnambiguousNoun(entry) {
   return !entry.isAdjective && !entry.isVerb;
 }
 
+// the candidate is an adjective for all practical purposes: the one the search
+// already remembered as an untagged adjective ("bonne", a noun entry with no
+// gender), or a word of the adjective lists ("grande", "petite", "meilleure")
+function isAdjectiveLikeCandidate(candidate, untaggedFallback) {
+  if (candidate === untaggedFallback) return true;
+  const cleaned = cleanWord(candidate.word);
+  return (
+    UNTAGGED_ADJECTIVE_WORDS.has(cleaned) ||
+    ADJECTIVE_FORMS.has(cleaned) ||
+    ALMOST_ALWAYS_ADJECTIVES.includes(cleaned)
+  );
+}
+
 // the cleaned word that follows the article at tokens[i] - for an elided
 // "l’" that is the fused remainder of the same token
 function followingWordOf(tokens, i, elisionMatch) {
@@ -873,6 +910,12 @@ function findArticleInfo(tokens, i, cache) {
     effectiveToken === "aucune" ||
     NOUN_GUARANTEEING_DETERMINERS.has(effectiveToken) ||
     (isPrepositionTrigger && prepositionGuaranteesNoun());
+  if (!mustBeNoun && QUANTIFIER_PRONOUN_FORMS.has(effectiveToken)) {
+    let nextIdx = i + 1;
+    while (nextIdx < tokens.length && /^\s+$/.test(tokens[nextIdx])) nextIdx++;
+    const nextWord = nextIdx < tokens.length ? cleanWord(tokens[nextIdx]) : "";
+    mustBeNoun = /[sx]$/.test(nextWord);
+  }
   if (!mustBeNoun && (effectiveToken === "ce" || QUEL_FORMS.has(effectiveToken))) {
     let nextIdx = i + 1;
     while (nextIdx < tokens.length && /^\s+$/.test(tokens[nextIdx])) nextIdx++;
@@ -1119,8 +1162,37 @@ function hasVerbNeighbour(tokens, articleIndex, candidate, cache) {
       (w) => w !== "" && (AUXILIARY_VERB_FORMS.has(w) || isPureVerb(w, cache)),
     ) ||
     isFollowedByReflexive(tokens, candidate) ||
-    isPrecededByInvertedVerb(tokens, articleIndex)
+    isPrecededByInvertedVerb(tokens, articleIndex) ||
+    isPrecededByCompoundVerb(tokens, articleIndex)
   );
+}
+
+// "ai donné le pouvoir", "a pris la part": two verb words in a row stand right
+// before the article - a form of avoir/être and a participle. The clause already
+// has its verb, so what follows the article is its object, not a second verb
+// (and "le" is the article, not a pronoun). Not after the participle of a modal
+// or a verb that takes an infinitive ("j’ai voulu le savoir", "j’ai vu le faire"),
+// where "le" can be the pronoun in front of that infinitive
+const INFINITIVE_TAKING_PARTICIPLES = new Set([
+  "voulu", "pu", "dû", "su", "osé", "fallu", "vu", "entendu", "laissé", "fait",
+  "envoyé", "aimé", "préféré", "souhaité", "espéré",
+]);
+function isPrecededByCompoundVerb(tokens, articleIndex) {
+  if (startsGroup(tokens[articleIndex])) return false;
+  let p = articleIndex - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  if (p < 1 || endsGroup(tokens[p])) return false;
+  const participle = cleanWord(tokens[p]);
+  if (
+    INFINITIVE_TAKING_PARTICIPLES.has(participle) ||
+    !(ALL_PARTICIPLE_FORMS.has(participle) || PAST_PARTICIPLE_ENDING_RE.test(participle))
+  ) {
+    return false;
+  }
+  let q = p - 1;
+  while (q >= 0 && /^\s+$/.test(tokens[q])) q--;
+  if (q < 0 || endsGroup(tokens[q])) return false;
+  return AUXILIARY_VERB_FORMS.has(cleanWord(tokens[q]));
 }
 
 // "vois-tu la paille", "dit-il la vérité", "donne-moi la main": a verb with a
@@ -1437,6 +1509,44 @@ function highlightNounGender(line, nounGender, cache) {
           candidates.indexOf(candidate) > 0 &&
           UNTAGGED_ADJECTIVE_WORDS.has(
             cleanWord(candidates[candidates.indexOf(candidate) - 1].word),
+          )
+        ) {
+          verbFallbackGender = entry.gender;
+          verbFallbackCandidate = candidate;
+          break;
+        }
+        // "ai donné le pouvoir de marcher": right after the article an infinitive that
+        // is also a noun in the dictionary (pouvoir, devoir, rire, dîner; not
+        // "voir"/"faire") is the noun when a compound verb ("ai donné") stands
+        // right before the article: the clause has its verb already (a plain
+        // infinitive after the pronoun "le" has a governing verb before it: "doit
+        // le faire")
+        if (
+          !mustBeNoun &&
+          !verbFallbackCandidate &&
+          candidate === candidates[0] &&
+          entry.gender &&
+          entry.isInfinitive &&
+          entry.isNoun &&
+          isPrecededByCompoundVerb(tokens, i)
+        ) {
+          verbFallbackGender = entry.gender;
+          verbFallbackCandidate = candidate;
+          break;
+        }
+        // "la bonne part", "la belle danse": an adjective-like word (a noun entry
+        // with no gender of its own, "bonne", "belle") stands right behind the
+        // article, and a pronoun is not followed by an adjective - so "la" is the
+        // article, and the verb-ambiguous word directly after that adjective is
+        // the head noun, not a verb (and not the adjective taken for the noun)
+        if (
+          !mustBeNoun &&
+          !verbFallbackCandidate &&
+          entry.gender &&
+          candidates.indexOf(candidate) > 0 &&
+          isAdjectiveLikeCandidate(
+            candidates[candidates.indexOf(candidate) - 1],
+            fallbackUntagged ? fallbackCandidate : null,
           )
         ) {
           verbFallbackGender = entry.gender;

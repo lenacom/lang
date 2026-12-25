@@ -225,6 +225,25 @@ const CASES = [
   ["il est parti", "il est parti", "être + a participle: nothing to highlight"],
   ["certains hommes",`certains ${m("hommes")}`, "certains is a plural determiner too"],
   ["diverses choses", `diverses ${f("choses")}`, "divers/diverses: plural determiner"],
+  ["a choisi la _bonne_ part et", `a choisi la _bonne_ ${f("part")} et`, "an adjective-like word with no gender (bonne) right behind la: the verb-ambiguous word after it is the noun, not the adjective (her report 2026-12-25)"],
+  ["la grande part", `la grande ${f("part")}`, "the same after an adjective that is no noun at all"],
+  ["la meilleure part", `la meilleure ${f("part")}`, "the same with meilleure"],
+  ["la belle danse", `la belle ${f("danse")}`, "belle is an adjective here, danse the noun"],
+  ["ai donné le pouvoir de marcher", `ai donné le ${m("pouvoir")} de marcher`, "an infinitive that is also a noun, behind a compound verb (avoir + participle): the clause has its verb, so it is the noun (her criterion, 2026-12-25)"],
+  ["ils ont pris le dîner", `ils ont pris le ${m("dîner")}`, "the same with an irregular participle (pris is also a passé simple form)"],
+  ["il a pris la part", `il a pris la ${f("part")}`, "the compound verb also settles a verb-ambiguous noun"],
+  ["il doit le faire", "il doit le faire", "a plain infinitive after the pronoun le: nothing to highlight"],
+  ["il veut le pouvoir", "il veut le pouvoir", "no compound verb before: still read as the pronoun + infinitive"],
+  ["j’ai voulu le savoir", "j’ai voulu le savoir", "the participle of a modal: le is the pronoun in front of the infinitive"],
+  ["j’ai vu le faire", "j’ai vu le faire", "the same with vu"],
+  ["a pris le bon sort", `a pris le bon ${m("sort")}`, "masculine: a verb-ambiguous noun behind bon"],
+  ["avait le grand cours", `avait le grand ${m("cours")}`, "the same behind grand"],
+  ["les bons sorts", `les bons ${m("sorts")}`, "the same in the plural"],
+  ["il la porte", "il la porte", "a pronoun la: no adjective behind it, nothing changes"],
+  ["occupée à diverses tâches domestiques,", `occupée à diverses ${f("tâches")} domestiques,`, "diverses is always a determiner, so the noun/verb \"tâches\" is the noun (her report 2026-12-25)"],
+  ["plusieurs tâches", `plusieurs ${f("tâches")}`, "plusieurs + a word in -s: the noun, a pronoun is followed by a verb in -nt"],
+  ["certaines tâches", `certaines ${f("tâches")}`, "the same with certaines"],
+  ["certains tâchent", "certains tâchent", "certains as a pronoun in front of a verb in -nt: still nothing to highlight"],
   ["certains disent", "certains disent", "certains as a pronoun in front of a verb: nothing to highlight"],
   ["plusieurs étaient venus","plusieurs étaient venus", "plusieurs as a pronoun in front of a verb: nothing to highlight"],
   ["le mort s’assit",`le ${m("mort")} s’assit`, "a participle used as a noun: the dictionary has la mort, but with an unmistakable verb next to it the article decides the gender (her report 2026-12-22)"],
@@ -280,7 +299,7 @@ const map = mergeGenderMap(nounGenderMap, cache);
 let failed = 0;
 // the cases above are about WHICH word gets coloured: the bold ending inside
 // the colour is checked on its own below, so it is taken out here
-const withoutBold = (html) => html.replace(/<\/?b>/g, "");
+const withoutBold = (html) => html.replace(/<b( class="[mf]")?>|<\/b>/g, "");
 for (const [phrase, expected, why] of CASES) {
   const actual = highlightNounGender(phrase, map, cache);
   if (withoutBold(actual) === expected) continue;
@@ -288,7 +307,8 @@ for (const [phrase, expected, why] of CASES) {
   console.log(`FAIL: ${phrase}\n  why:      ${why}\n  expected: ${expected}\n  actual:   ${actual}`);
 }
 
-// --- the ending that points to the real gender of the noun is in bold ---
+// --- the ending of the noun is in bold; when it points to the other gender than the noun's ---
+// --- (an exception) it is coloured by that gender: a blue word with a red ending ---
 // (the same table as markEnding in training/fr/fr_noun_gen.html)
 const BOLD_CASES = [
   ["une tempête", `une <span class="f">temp<b>ête</b></span>`, "-ête is always feminine (tête, fête, tempête, bête, requête, conquête...)"],
@@ -304,7 +324,19 @@ const BOLD_CASES = [
   ["un défaut", `un <span class="m">déf<b>aut</b></span>`, "-aut"],
   ["un acteur", `un <span class="m">ac<b>teur</b></span>`, "-teur is masculine (96%, agent nouns), 2026-12-22"],
   ["un professeur", `un <span class="m">profes<b>seur</b></span>`, "-seur is masculine"],
-  ["la hauteur", `la <span class="f">hauteur</span>`, "-teur exception: feminine, no bold"],
+  ["la hauteur", `la <span class="f">hau<b class="m">teur</b></span>`, "-teur exception: a feminine word, the masculine ending in its own colour (2026-12-25)"],
+  ["le frère", `le <span class="m">frère</span>`, "frère, père: the masculine is obvious, their -ère is not shown (2026-12-25)"],
+  ["son père", `son <span class="m">père</span>`, "the same"],
+  ["un beau-père", `un <span class="m">beau-père</span>`, "the same in a compound"],
+  ["les frères", `les <span class="m">frères</span>`, "the same, a plural"],
+  ["une misère", `une <span class="f">mis<b>ère</b></span>`, "-ère stays for the other words: a feminine word with a feminine ending"],
+  ["une nuit", `une <span class="f">nu<b class="m">it</b></span>`, "an exception to -it"],
+  ["la jument", `la <span class="f">ju<b class="m">ment</b></span>`, "an exception to -ment"],
+  ["une souris", `une <span class="f">sour<b class="m">is</b></span>`, "the -s of \"souris\" is part of the ending, not a plural of \"souri\""],
+  ["les fourmis", `les <span class="f">fourm<b class="m">is</b></span>`, "the same, a plural"],
+  ["les amis", `les <span class="m">am<b>is</b></span>`, "a plural in -is: read as it is, the s is inside the bold -is (harmless)"],
+  ["un parvis", `un <span class="m">parv<b>is</b></span>`, "a singular in -is is not a plural of -i (2026-12-25)"],
+  ["un tapis", `un <span class="m">tap<b>is</b></span>`, "the same"],
   ["la maison",`la <span class="f">m<b>aison</b></span>`, "-aison as a whole, with a 1-letter stem (was -ison, her report 2026-12-17)"],
   ["les maisons", `les <span class="f">m<b>aison</b>s</span>`, "plural of the same"],
   ["la raison", `la <span class="f">r<b>aison</b></span>`, "-aison, 1-letter stem"],
@@ -318,7 +350,7 @@ const BOLD_CASES = [
   ["le ciel", `le <span class="m">c<b>iel</b></span>`, "-iel with a 1-letter stem (not -el)"],
   ["le salut", `le <span class="m">sal<b>ut</b></span>`, "-ut after a consonant stays -ut"],
   ["le village",`le <span class="m">vill<b>age</b></span>`, "masculine ending -age"],
-  ["la fourmi", `la <span class="f">fourmi</span>`, "the ending (-i) points to the other gender - not bold"],
+  ["la fourmi", `la <span class="f">fourm<b class="m">i</b></span>`, "the ending (-i) points to the other gender - shown in its own colour"],
   ["le mur", `le <span class="m">mur</span>`, "no known ending - not bold"],
   ["en l’an", `en l’<span class="m">an</span>`, "a word of two letters has no ending to show"],
   ["une grosse meule", `une grosse <span class="f">meule</span>`, "an adjective in front is never in bold, only the noun"],

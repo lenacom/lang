@@ -126007,5 +126007,16 @@
     "isAdjectiveChecked": true,
     "hasCapitalizedVariant": false,
     "isCapitalizedChecked": true
+  },
+  "lorsqu’elles": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
   }
 }
