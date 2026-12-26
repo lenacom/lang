@@ -223,14 +223,14 @@ check("gender: a phrase of two nouns",
   'le <span class="m">ch<b>at</b></span> de la <span class="f">vois<b>ine</b></span>');
 check("gender: an elided \"d'une\"",
   paint("avoir peur d'une bonne idée"),
-  'avoir peur d\'une <span class="f">bonne idée</span>');
+  'avoir peur d\'une <span class="f">bonne id<b>ée</b></span>');
 check("gender: stops before a comma",
   paint("un chat, une chatte"),
   'un <span class="m">ch<b>at</b></span>, une <span class="f">chatte</span>');
 check("gender: stops before a pronoun or a verb form of être",
   paint("la porte est ouverte"), 'la <span class="f">porte</span> est ouverte');
 check("gender: mon + a feminine noun with a vowel",
-  paint("mon idée"), 'mon <span class="f">idée</span>');
+  paint("mon idée"), 'mon <span class="f">id<b>ée</b></span>');
 check("gender: mon + a masculine noun with a vowel",
   paint("mon égard"), 'mon <span class="m">ég<b>ard</b></span>');
 check("gender: mon + an unknown noun with a vowel is left alone",

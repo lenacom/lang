@@ -122,6 +122,10 @@ const NOUN_GUARANTEEING_DETERMINERS = new Set([
 // followed by a verb, which ends in -nt, never in -s/-x, so a word in -s/-x
 // right after them is the noun even when it is also a verb form ("tâches")
 const QUANTIFIER_PRONOUN_FORMS = new Set(["plusieurs", "certains", "certaines"]);
+const FRENCH_NUMBER_WORD_SET = new Set(FRENCH_NUMBER_WORDS);
+// prepositions that are not triggers of their own but behind which a number is
+// a determiner
+const NUMBER_PREPOSITIONS = new Set(["dans", "sous", "vers", "chez", "parmi", "depuis"]);
 // "quel"/"quelle"/"quels"/"quelles" are determiners ("de quelle mort") but,
 // like "ce", can be followed by être ("quel est ton nom") - handled together
 // with "ce" below
@@ -508,6 +512,10 @@ const NOUN_ENDING_RULES = [
   // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
   // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
   [/^(.{1,}?)(ête)$/, "f"],
+  // -ée is feminine (durée, année, idée, pensée, épée, armée, fée: 52 of 57 words
+  // in our book texts; the exceptions musée, lycée, trophée, rez-de-chaussée, and
+  // "fée" has a one-letter stem)
+  [/^(.{1,}?)(ée)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
@@ -527,7 +535,9 @@ const NOUN_ENDING_RULES = [
 // frère, père (and beau-père, grand-père...): the masculine is obvious, there is
 // nothing to memorise, so their feminine-looking ending (-ère) is not shown.
 // The same list is in src/fr/verbs_code.js
-const NO_ENDING_WORDS_RE = /(^|-)(frère|père)s?$/;
+// (and, in compounds, "belle-mère", "belle-fille", "grand-mère", "petite-fille":
+// the gender stands in the word itself)
+const NO_ENDING_WORDS_RE = /(^|-)(frère|père|mère|fille|sœur)s?$/;
 
 // the highlighted noun with its ending in <b> (<b class="m|f"> in the colour of
 // the ending's gender when that differs from the noun's); a plural
@@ -590,9 +600,16 @@ function singularForms(word) {
   }
   if (word.endsWith("aux")) {
     forms.push(`${word.slice(0, -3)}al`);
+    // travaux -> travail, vitraux -> vitrail, coraux -> corail
+    forms.push(`${word.slice(0, -3)}ail`);
   }
+  if (word in IRREGULAR_PLURALS) forms.push(IRREGULAR_PLURALS[word]);
   return forms;
 }
+
+// plurals that are not made by any of the endings above: the singular is not
+// found by cutting letters off ("cieux" in the dictionary is only "ciel")
+const IRREGULAR_PLURALS = { cieux: "ciel", yeux: "œil", aïeux: "aïeul" };
 
 // true when `wordCleaned` is grammatically filler right after `prevCleaned`
 // rather than a noun, even if it has some rare noun sense in the dictionary
@@ -728,6 +745,15 @@ function lookupNounEntry(word, nounGender, cache) {
 // highlightNounGender)
 function isUnambiguousNoun(entry) {
   return !entry.isAdjective && !entry.isVerb;
+}
+
+// a candidate further along (within the first three words after the trigger)
+// that is a plain noun with a gender of its own
+function hasLaterUnambiguousNoun(candidates, candidate, nounGender, cache) {
+  return candidates.slice(candidates.indexOf(candidate) + 1, 3).some((later) => {
+    const entry = lookupNounEntry(cleanWord(later.word), nounGender, cache);
+    return entry && entry.gender && isUnambiguousNoun(entry);
+  });
 }
 
 // the candidate is an adjective for all practical purposes: the one the search
@@ -915,6 +941,17 @@ function findArticleInfo(tokens, i, cache) {
     while (nextIdx < tokens.length && /^\s+$/.test(tokens[nextIdx])) nextIdx++;
     const nextWord = nextIdx < tokens.length ? cleanWord(tokens[nextIdx]) : "";
     mustBeNoun = /[sx]$/.test(nextWord);
+  }
+  // "à dix cordes", "dans deux cordes": a number right behind a preposition is a
+  // determiner (as a pronoun it would stand behind the subject, "nous deux"), so
+  // what follows it is the noun, even a verb-ambiguous one
+  if (!mustBeNoun && FRENCH_NUMBER_WORD_SET.has(effectiveToken)) {
+    let prevIdx = i - 1;
+    while (prevIdx >= 0 && /^\s+$/.test(tokens[prevIdx])) prevIdx--;
+    if (prevIdx >= 0 && !endsGroup(tokens[prevIdx]) && !startsGroup(tokens[i])) {
+      const before = cleanWord(tokens[prevIdx]);
+      mustBeNoun = PREPOSITION_TRIGGERS.has(before) || NUMBER_PREPOSITIONS.has(before);
+    }
   }
   if (!mustBeNoun && (effectiveToken === "ce" || QUEL_FORMS.has(effectiveToken))) {
     let nextIdx = i + 1;
@@ -1167,16 +1204,59 @@ function hasVerbNeighbour(tokens, articleIndex, candidate, cache) {
   );
 }
 
+// Verbs that take a bare infinitive right after them ("doit le faire", "va le
+// voir", "j’ai voulu le savoir", "laisse le faire"): after such a verb "le" can
+// be the pronoun in front of that infinitive. After any other verb the word
+// behind an article cannot be a verb, so it is the noun. Matched by stem + an
+// optional ending, all forms at once (finite, participles); a false match only
+// switches a highlight off, never on. Used only for words already known as verbs
+const INFINITIVE_TAKING_VERB_RE = new RegExp(
+  "^(?:" +
+    [
+      "peu", "pouv", "pourr", "puis", "puiss", "pu", "veu", "voul", "voudr", "veuill",
+      "doi", "dev", "devr", "dû", "sai", "sav", "saur", "sach", "su", "va", "all",
+      "aill", "fai", "fass", "fer", "fon", "laiss", "voi", "voy", "verr", "entend",
+      "sent", "regard", "envo", "fau", "fall", "os", "vien", "ven", "croi", "croy",
+      "pens", "compt", "désir", "aim", "préfér", "préfèr", "souhait", "espér", "espèr",
+      "sembl", "ir",
+    ].join("|") +
+    ")(?:oir|re|er|ez|ons|ais|ait|ions|iez|aient|ant|ra|rai|ras|rons|rez|ront|rais|rait|rions|riez|raient|[sxt]|nt|e|es|é|ée|ées|és|u|û)?$",
+  "iu",
+);
+
+// the clause already has its verb when one stands right before the article: what
+// follows the article is then its object, not a second verb ("a le pouvoir de
+// jeter", "est le dîner"). Not after a verb that takes a bare infinitive
+function isPrecededByPlainVerb(tokens, articleIndex, cache) {
+  if (startsGroup(tokens[articleIndex])) return false;
+  let p = articleIndex - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  if (p < 0 || endsGroup(tokens[p])) return false;
+  const word = cleanWord(tokens[p]);
+  if (INFINITIVE_TAKING_VERB_RE.test(word)) return false;
+  return AUXILIARY_VERB_FORMS.has(word) || isPureVerb(word, cache);
+}
+
+// "il doit la danse", "il fait la part": right after a verb that takes a bare
+// infinitive the next verb has to be an infinitive. A word that is not one
+// ("danse", "part") cannot be the second verb, so it is the noun
+function isPrecededByInfinitiveTakingVerb(tokens, articleIndex, cache) {
+  if (startsGroup(tokens[articleIndex])) return false;
+  let p = articleIndex - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  if (p < 0 || endsGroup(tokens[p])) return false;
+  const word = cleanWord(tokens[p]);
+  if (!INFINITIVE_TAKING_VERB_RE.test(word)) return false;
+  return (
+    AUXILIARY_VERB_FORMS.has(word) ||
+    (word in cache && !isStaleCacheEntry(cache[word]) && normalizeCacheEntry(cache[word]).isVerb)
+  );
+}
+
 // "ai donné le pouvoir", "a pris la part": two verb words in a row stand right
-// before the article - a form of avoir/être and a participle. The clause already
-// has its verb, so what follows the article is its object, not a second verb
-// (and "le" is the article, not a pronoun). Not after the participle of a modal
-// or a verb that takes an infinitive ("j’ai voulu le savoir", "j’ai vu le faire"),
-// where "le" can be the pronoun in front of that infinitive
-const INFINITIVE_TAKING_PARTICIPLES = new Set([
-  "voulu", "pu", "dû", "su", "osé", "fallu", "vu", "entendu", "laissé", "fait",
-  "envoyé", "aimé", "préféré", "souhaité", "espéré",
-]);
+// before the article - a form of avoir/être and a participle. Same reasoning
+// ("le" is the article, not a pronoun); not after the participle of a verb that
+// takes an infinitive ("j’ai voulu le savoir", "j’ai vu le faire")
 function isPrecededByCompoundVerb(tokens, articleIndex) {
   if (startsGroup(tokens[articleIndex])) return false;
   let p = articleIndex - 1;
@@ -1184,7 +1264,7 @@ function isPrecededByCompoundVerb(tokens, articleIndex) {
   if (p < 1 || endsGroup(tokens[p])) return false;
   const participle = cleanWord(tokens[p]);
   if (
-    INFINITIVE_TAKING_PARTICIPLES.has(participle) ||
+    INFINITIVE_TAKING_VERB_RE.test(participle) ||
     !(ALL_PARTICIPLE_FORMS.has(participle) || PAST_PARTICIPLE_ENDING_RE.test(participle))
   ) {
     return false;
@@ -1194,7 +1274,6 @@ function isPrecededByCompoundVerb(tokens, articleIndex) {
   if (q < 0 || endsGroup(tokens[q])) return false;
   return AUXILIARY_VERB_FORMS.has(cleanWord(tokens[q]));
 }
-
 // "vois-tu la paille", "dit-il la vérité", "donne-moi la main": a verb with a
 // pronoun hooked on behind a hyphen (inversion, imperative) stands right before
 // the article. ("rendez-vous" is a noun)
@@ -1479,10 +1558,20 @@ function highlightNounGender(line, nounGender, cache) {
         // ...and a form of être/avoir only counts when it is the FIRST word
         // after the article ("à l’est"): further along it is the verb of the
         // clause ("le maître est ici")
+        // ...except a word that can be an adjective ("pesant", "brillant", a word
+        // of the adjective lists): it is only a last-resort noun, and a plain
+        // noun with a gender of its own among the first three words is the head
+        // ("un pesant fardeau"). The clear noun always beats the doubtful one
+        const mayBeAdjective =
+          cleaned.endsWith("ant") ||
+          entry.isAdjective ||
+          ADJECTIVE_FORMS.has(cleaned) ||
+          UNTAGGED_ADJECTIVE_WORDS.has(cleaned);
         if (
           mustBeNoun &&
           !verbFallbackCandidate &&
-          (!AUXILIARY_VERB_FORMS.has(cleaned) || candidate === candidates[0])
+          (!AUXILIARY_VERB_FORMS.has(cleaned) || candidate === candidates[0]) &&
+          !(mayBeAdjective && hasLaterUnambiguousNoun(candidates, candidate, nounGender, cache))
         ) {
           verbFallbackGender = entry.gender;
           verbFallbackCandidate = candidate;
@@ -1528,7 +1617,22 @@ function highlightNounGender(line, nounGender, cache) {
           entry.gender &&
           entry.isInfinitive &&
           entry.isNoun &&
-          isPrecededByCompoundVerb(tokens, i)
+          (isPrecededByCompoundVerb(tokens, i) || isPrecededByPlainVerb(tokens, i, cache))
+        ) {
+          verbFallbackGender = entry.gender;
+          verbFallbackCandidate = candidate;
+          break;
+        }
+        // "il doit la danse": a verb that takes an infinitive stands before the
+        // article and the word is no infinitive - so it is the noun
+        if (
+          !mustBeNoun &&
+          !verbFallbackCandidate &&
+          candidate === candidates[0] &&
+          entry.gender &&
+          !entry.isInfinitive &&
+          !cleaned.endsWith("ant") &&
+          isPrecededByInfinitiveTakingVerb(tokens, i, cache)
         ) {
           verbFallbackGender = entry.gender;
           verbFallbackCandidate = candidate;
@@ -1812,7 +1916,11 @@ async function getYandexJson(word) {
 // gender, or (like "feu") a real but vanishingly rare second sense ("feu
 // mon père" = my late father) that makes the fallback-chain wrongly skip
 // past the common noun reading ("feu" = fire) to an unrelated later word
-const GENDER_OVERRIDES = { pierre: "f", feu: "m", conseiller: "m", corde: "f", cesse: "f" };
+// An override changes the GENDER only. Whether the word is also a verb form (or
+// an infinitive) stays as Yandex reports it and is decided in context like for
+// any other ambiguous word: "lis" = lily (Yandex gives it no gender) is also "je
+// les lis", "cesse" is also "il cesse", "conseiller" is also an infinitive
+const GENDER_OVERRIDES = { pierre: "f", feu: "m", conseiller: "m", corde: "f", cesse: "f", lis: "m" };
 
 // returns { gender: "m"|"f"|null, isAdjective: boolean, isVerb: boolean,
 // isNoun: boolean } for the cache. `isNoun` is true whenever Yandex lists a
@@ -1917,10 +2025,10 @@ async function fetchGenderFromYandex(word) {
     return {
       gender: GENDER_OVERRIDES[overrideKey],
       isAdjective: false,
-      isVerb: false,
+      isVerb,
       isNoun: true,
       isAdjectiveOnly: false,
-      isInfinitive: false,
+      isInfinitive,
       isAdjectiveChecked: true,
       hasCapitalizedVariant,
       ...capitalInfo,

@@ -391,6 +391,9 @@ const NOUN_ENDING_RULES = [
   // -ête is always feminine (tête, fête, bête, tempête, requête, conquête); a
   // one-letter stem again ("t" in "tête"). (-ète is not: poète, prophète m)
   [/^(.{1,}?)(ête)$/, "f"],
+  // -ée is feminine (durée, année, idée, pensée, épée, armée, fée); the exceptions
+  // musée, lycée, trophée, rez-de-chaussée
+  [/^(.{1,}?)(ée)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
@@ -415,9 +418,10 @@ function nounEndingRange(text, gender) {
   const lastWord = /([\p{L}\p{M}]+)[^\p{L}\p{M}]*$/u.exec(text);
   if (!lastWord) return null;
   const word = lastWord[1].toLowerCase();
-  // frère, père: the masculine is obvious, their -ère is not shown (the same
-  // list is in src/fr/gender_highlight.js)
-  if (/^(frère|père)s?$/.test(word)) return null;
+  // frère, père, mère, fille, sœur (also at the end of "belle-mère", "belle-fille"):
+  // the gender is obvious, their ending is not shown (the same list is in
+  // src/fr/gender_highlight.js)
+  if (/^(frère|père|mère|fille|sœur)s?$/.test(word)) return null;
   const find = (w) => {
     for (const [regexp, endingGender] of NOUN_ENDING_RULES) {
       const match = regexp.exec(w);

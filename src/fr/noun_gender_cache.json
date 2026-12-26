@@ -1198,16 +1198,6 @@
     "isAdjectiveOnly": false,
     "hasCapitalizedVariant": false
   },
-  "pierres": {
-    "gender": "f",
-    "isAdjective": false,
-    "isVerb": false,
-    "isNoun": true,
-    "isAdjectiveOnly": false,
-    "properNoun": false,
-    "properGender": null,
-    "hasCapitalizedVariant": true
-  },
   "peut": {
     "gender": null,
     "isAdjective": false,
@@ -1258,12 +1248,6 @@
   },
   "eau": {
     "gender": "f",
-    "isAdjective": false,
-    "isVerb": false,
-    "hasCapitalizedVariant": false
-  },
-  "feu": {
-    "gender": "m",
     "isAdjective": false,
     "isVerb": false,
     "hasCapitalizedVariant": false
@@ -1605,16 +1589,6 @@
     "isAdjectiveOnly": false,
     "isInfinitive": false,
     "hasCapitalizedVariant": false
-  },
-  "pierre": {
-    "gender": "f",
-    "isAdjective": false,
-    "isVerb": false,
-    "isNoun": true,
-    "isAdjectiveOnly": false,
-    "properNoun": false,
-    "properGender": null,
-    "hasCapitalizedVariant": true
   },
   "montagne": {
     "gender": "f",
@@ -3374,16 +3348,6 @@
     "gender": "f",
     "isAdjective": false,
     "isVerb": false,
-    "hasCapitalizedVariant": false
-  },
-  "lis": {
-    "gender": null,
-    "isAdjective": false,
-    "isVerb": true,
-    "isNoun": true,
-    "isAdjectiveOnly": false,
-    "isInfinitive": false,
-    "isAdjectiveChecked": true,
     "hasCapitalizedVariant": false
   },
   "champs": {
@@ -14107,15 +14071,6 @@
     "isInfinitive": false,
     "hasCapitalizedVariant": false
   },
-  "cesse": {
-    "gender": "f",
-    "isAdjective": false,
-    "isVerb": false,
-    "isNoun": true,
-    "isAdjectiveOnly": false,
-    "isInfinitive": false,
-    "hasCapitalizedVariant": false
-  },
   "priait": {
     "gender": null,
     "isAdjective": false,
@@ -21962,12 +21917,6 @@
     "isInfinitive": false,
     "hasCapitalizedVariant": false
   },
-  "conseiller": {
-    "gender": "m",
-    "isAdjective": false,
-    "isVerb": false,
-    "hasCapitalizedVariant": false
-  },
   "crucifiés": {
     "gender": null,
     "isAdjective": false,
@@ -22373,12 +22322,6 @@
   },
   "trafic": {
     "gender": "m",
-    "isAdjective": false,
-    "isVerb": false,
-    "hasCapitalizedVariant": false
-  },
-  "cordes": {
-    "gender": "f",
     "isAdjective": false,
     "isVerb": false,
     "hasCapitalizedVariant": false
@@ -25838,12 +25781,6 @@
     "isNoun": false,
     "isAdjectiveOnly": false,
     "isInfinitive": false,
-    "hasCapitalizedVariant": false
-  },
-  "corde": {
-    "gender": "f",
-    "isAdjective": false,
-    "isVerb": false,
     "hasCapitalizedVariant": false
   },
   "flèche": {
@@ -34667,12 +34604,6 @@
     "isNoun": false,
     "isAdjectiveOnly": false,
     "isInfinitive": false,
-    "hasCapitalizedVariant": false
-  },
-  "conseillers": {
-    "gender": "m",
-    "isAdjective": false,
-    "isVerb": false,
     "hasCapitalizedVariant": false
   },
   "énumère": {
@@ -126012,6 +125943,160 @@
     "gender": null,
     "isAdjective": false,
     "isVerb": false,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "feu": {
+    "gender": "m",
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "pierres": {
+    "gender": "f",
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": true,
+    "isCapitalizedChecked": true
+  },
+  "pierre": {
+    "gender": "f",
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": true,
+    "isCapitalizedChecked": true
+  },
+  "lis": {
+    "gender": "m",
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "cesse": {
+    "gender": "f",
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "conseiller": {
+    "gender": "m",
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": true,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "cordes": {
+    "gender": "f",
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "corde": {
+    "gender": "f",
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "oublieras-tu": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "conseillers": {
+    "gender": "m",
+    "isAdjective": false,
+    "isVerb": false,
+    "isNoun": true,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "occupe": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "sentaient": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "détache": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": true,
+    "isNoun": false,
+    "isAdjectiveOnly": false,
+    "isInfinitive": false,
+    "isAdjectiveChecked": true,
+    "hasCapitalizedVariant": false,
+    "isCapitalizedChecked": true
+  },
+  "courions": {
+    "gender": null,
+    "isAdjective": false,
+    "isVerb": true,
     "isNoun": false,
     "isAdjectiveOnly": false,
     "isInfinitive": false,

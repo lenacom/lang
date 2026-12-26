@@ -81,6 +81,8 @@
           [/^(.{1,}?)(aison)$/, "$1<span class='f'>$2</span>"],
           // -ête is always feminine (tête, fête, bête, tempête); a one-letter stem again
           [/^(.{1,}?)(ête)$/, "$1<span class='f'>$2</span>"],
+          // -ée is feminine (durée, année, idée, pensée, épée, fée); exceptions musée, lycée, trophée
+          [/^(.{1,}?)(ée)$/, "$1<span class='f'>$2</span>"],
           [
             /^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/,
             "$1<span class='f'>$2</span>",
