@@ -78,6 +78,16 @@ const UNTAGGED_ADJECTIVE_WORDS = new Set([
   "premier", "première", "premiers", "premières",
   "dernier", "dernière", "derniers", "dernières",
 ]);
+// the adjectives of the list above in forms that are feminine and nothing else
+// ("bonne", "belles"): right in front of a noun they give its gender when no
+// article does ("de bonnes nouvelles")
+const FEMININE_ADJECTIVE_FORMS = new Set([
+  "haute", "hautes", "telle", "telles", "belle", "belles", "grande", "grandes",
+  "petite", "petites", "bonne", "bonnes", "meilleure", "meilleures",
+  "mauvaise", "mauvaises", "vieille", "vieilles", "seule", "seules",
+  "sainte", "saintes", "nouvelle", "nouvelles",
+  "première", "premières", "dernière", "dernières",
+]);
 // gender-neutral - trigger a noun search, but never reveal m/f themselves
 const PLURAL_ARTICLES = new Set([
   "les", "des", "ses", "ces", "mes", "tes", "votre", "notre", "vos", "nos",
@@ -516,6 +526,9 @@ const NOUN_ENDING_RULES = [
   // in our book texts; the exceptions musée, lycée, trophée, rez-de-chaussée, and
   // "fée" has a one-letter stem)
   [/^(.{1,}?)(ée)$/, "f"],
+  // an ending that starts with two vowels is long enough to be recognised behind a
+  // 1-letter stem ("haine", "veuse"): same table as the rules with {2,} below
+  [/^(.{1,}?)(aise|aine|aille|eille|euse|ière)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
@@ -527,6 +540,8 @@ const NOUN_ENDING_RULES = [
   // -teur / -seur are masculine (acteur, docteur, professeur, danseur: 96%, agent nouns with a
   // feminine in -trice / -euse); the exceptions: hauteur, lenteur, senteur, épaisseur, grosseur
   [/^(.{1,}?)(teur|seur)$/, "m"],
+  // two-vowel endings behind a 1-letter stem: "veau" -> v + eau, not ve + au
+  [/^(.{1,}?)(eau|aire|ail|eil|ait|ain|oir|oin|ier)$/, "m"],
   [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
   [/^(.{1,}?[^i])(on)$/, "m"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],
@@ -1473,7 +1488,20 @@ function highlightNounGender(line, nounGender, cache) {
       if (isTout && foundEntry && !foundEntry.gender) {
         continue;
       }
-      let rawEntry = foundEntry && effectiveEntry(foundEntry, expectedGender);
+      // "de bonnes nouvelles", "des belles histoires": a plural has no article to
+      // read the gender from, but a feminine-only adjective form right in front
+      // of a noun with no gender of its own ("nouvelles" - the dictionary lists
+      // no gender for it) says it is feminine
+      const candidateIndex = candidates.indexOf(candidate);
+      const precededByFeminineAdjective =
+        candidateIndex > 0 &&
+        FEMININE_ADJECTIVE_FORMS.has(cleanWord(candidates[candidateIndex - 1].word));
+      let rawEntry =
+        foundEntry &&
+        effectiveEntry(
+          foundEntry,
+          expectedGender ?? (precededByFeminineAdjective && !foundEntry.gender ? "f" : null),
+        );
       // the dictionary gives a noun one gender, but an adjective used as a noun
       // ("le mort s’assit", la mort) or any noun of both genders can have either, so
       // when the noun is certain - behind a preposition, or with an unmistakable verb

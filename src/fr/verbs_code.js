@@ -394,6 +394,9 @@ const NOUN_ENDING_RULES = [
   // -ée is feminine (durée, année, idée, pensée, épée, armée, fée); the exceptions
   // musée, lycée, trophée, rez-de-chaussée
   [/^(.{1,}?)(ée)$/, "f"],
+  // an ending that starts with two vowels is long enough to be recognised behind a
+  // 1-letter stem ("haine", "veuse"): same table as the rules with {2,} below
+  [/^(.{1,}?)(aise|aine|aille|eille|euse|ière)$/, "f"],
   [/^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/, "f"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(ure)$/, "f"],
   // before the rule below: its "ent" would otherwise take the end of "-ment"
@@ -405,6 +408,8 @@ const NOUN_ENDING_RULES = [
   // -teur / -seur are masculine (acteur, docteur, professeur, danseur: 96%, agent nouns with a
   // feminine in -trice / -euse); the exceptions: hauteur, lenteur, senteur, épaisseur, grosseur
   [/^(.{1,}?)(teur|seur)$/, "m"],
+  // two-vowel endings behind a 1-letter stem: "veau" -> v + eau, not ve + au
+  [/^(.{1,}?)(eau|aire|ail|eil|ait|ain|oir|oin|ier)$/, "m"],
   [/^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/, "m"],
   [/^(.{1,}?[^i])(on)$/, "m"],
   [/^(.{1,}?[^àâaéèêëeîïiôoùûü])(i|u|é|in|is|it)$/, "m"],

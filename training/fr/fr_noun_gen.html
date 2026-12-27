@@ -83,6 +83,8 @@
           [/^(.{1,}?)(ête)$/, "$1<span class='f'>$2</span>"],
           // -ée is feminine (durée, année, idée, pensée, épée, fée); exceptions musée, lycée, trophée
           [/^(.{1,}?)(ée)$/, "$1<span class='f'>$2</span>"],
+          // an ending that starts with two vowels is long enough behind a 1-letter stem
+          [/^(.{1,}?)(aise|aine|aille|eille|euse|ière)$/, "$1<span class='f'>$2</span>"],
           [
             /^(.{2,}?)(aise|ion|esse|aine|ance|ence|té|ade|aison|ance|esse|ine|ison|tude|ose|sion|tion|aille|eille|elle|enne|ère|ette|euse|ie|ille|ise|ière|onne|trice)$/,
             "$1<span class='f'>$2</span>",
@@ -96,6 +98,8 @@
           [/^(.{1,}?)(ien|iel)$/, "$1<span class='m'>$2</span>"],
           // -teur / -seur are masculine (acteur, docteur, professeur; exceptions: hauteur, lenteur, épaisseur)
           [/^(.{1,}?)(teur|seur)$/, "$1<span class='m'>$2</span>"],
+          // two-vowel endings behind a 1-letter stem: "veau" -> v + eau, not ve + au
+          [/^(.{1,}?)(eau|aire|ail|eil|ait|ain|oir|oin|ier)$/, "$1<span class='m'>$2</span>"],
           [
             /^(.{2,}?)(age|ard|aire|eau|ème|isme|ot|ail|al|an|eil|el|en|ien|er|ier|et|il|ait|ain|ier|oir|ing|ent|oin|ain|eu|at|ut|au|ou|o|ir)$/,
             "$1<span class='m'>$2</span>",

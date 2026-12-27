@@ -83,7 +83,10 @@ const CASES = [
   ["faire de tels miracles?", `faire de tels ${m("miracles")}?`, "tel is a determiner-like adjective"],
   ["un tel pouvoir", `un tel ${m("pouvoir")}`, "verb-ambiguous noun after an untagged adjective"],
   ["chez un tel et vous", `chez un ${m("tel")} et vous`, "tel as a real noun (so-and-so)"],
-  ["la bonne nouvelle", `la bonne ${f("nouvelle")}`, "prenominal adjectives are skipped"],
+  ["de bonnes nouvelles sont", `de bonnes ${f("nouvelles")} sont`, "plural, no article: the feminine adjective 'bonnes' gives the gender of the genderless noun"],
+  ["des belles histoires", `des belles ${f("histoires")}`, "same with des"],
+  ["les veaux", `les ${m("veaux")}`, "veau is highlighted"],
+  ["la bonne nouvelle",`la bonne ${f("nouvelle")}`, "prenominal adjectives are skipped"],
   ["le bon berger", `le bon ${m("berger")}`, "prenominal adjective"],
   ["les premières places", `les premières ${f("places")}`, "plural article + ordinal with no gender + verb-ambiguous noun in -s (a plural subject's verb ends in -nt)"],
   ["les premiers sièges", `les premiers ${m("sièges")}`, "same: the noun, not the adjective premiers, is highlighted"],
@@ -390,6 +393,7 @@ const BOLD_CASES = [
   ["le mur", `le <span class="m">mur</span>`, "no known ending - not bold"],
   ["en l’an", `en l’<span class="m">an</span>`, "a word of two letters has no ending to show"],
   ["une grosse meule", `une grosse <span class="f">meule</span>`, "an adjective in front is never in bold, only the noun"],
+  ["les veaux", `les <span class="m">v<b>eau</b>x</span>`, "two-vowel ending: 1 letter before it is enough (v + eau, not ve + au)"],
   ["Je suis le _vrai_ cep", `Je suis le _vrai_ <span class="m">cep</span>`, "italic markers stay outside the span"],
 ];
 for (const [phrase, expected, why] of BOLD_CASES) {
