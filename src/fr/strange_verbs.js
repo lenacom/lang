@@ -1,3 +1,4 @@
+// DEPRECATED - leftovers of extract_all_fr_verbs.js, see all_verbs.js. Do not use.
 const all_verbs = [
   ["on", "встретиться", 2756346, false],
   ["peut-être", "может быть", 310091, false],

@@ -24,6 +24,7 @@ const sandbox = {
   console,
 };
 vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync("./src/fr/verb_forms.js", "utf8"), sandbox);
 vm.runInContext(fs.readFileSync("./src/fr/verbs_code.js", "utf8"), sandbox);
 const call = (name, ...args) => sandbox[name] ?? vm.runInContext(name, sandbox);
 const fn = (name) => vm.runInContext(name, sandbox);
@@ -342,7 +343,8 @@ function speechWorld() {
     console,
   };
   vm.createContext(world);
-  vm.runInContext(fs.readFileSync("./src/fr/verbs_code.js", "utf8"), world);
+  vm.runInContext(fs.readFileSync("./src/fr/verb_forms.js", "utf8"), world);
+vm.runInContext(fs.readFileSync("./src/fr/verbs_code.js", "utf8"), world);
   return { world, spoken, synth, touch: () => listeners.pointerdown.forEach((f) => f({ target: {} })), speak: (t) => vm.runInContext(`speak(${JSON.stringify(t)})`, world) };
 }
 

@@ -1,7 +1,5 @@
-const infinitives = [];
-const formToInfinitives = {};
-const endingToVerbType = {};
-const endingToTenses = {};
+// which verbs a form belongs to: the one shared finder (verb_forms.js, put in front of this file)
+const verbFormFinder = createVerbFormFinder({ irregularVerbs, regularVerbs, regularVerbBases1, regularVerbBases2 });
 
 // language of the translations (the second half of the Yandex dictionary pair
 // "fr-ru" / "fr-en"), chosen with the ru/en switch in the top right corner and
@@ -56,48 +54,6 @@ function panelContentWidth(maxRem) {
 const DIALOG_BOX_STYLE =
   "border-radius: 0.31rem; background-color: black; color: #fff8dc; border: 1px solid #fff8dc; padding: 0.63rem; max-width: none;";
 
-function buildVerbs() {
-  function getId(array, item) {
-    const id = array.indexOf(item);
-    if (id >= 0) {
-      return id;
-    }
-    array.push(item);
-    return array.length - 1;
-  }
-
-  function addMultipleValue(map, key, value) {
-    if (!map[key]) {
-      map[key] = [];
-    }
-    if (!map[key].includes(value)) {
-      map[key].push(value);
-    }
-  }
-
-  for (const [infinitive, data] of Object.entries(irregularVerbs)) {
-    for (const [tense, forms] of Object.entries(data)) {
-      const infinitiveId = getId(infinitives, infinitive);
-      for (const form of Array.isArray(forms) ? forms : [forms]) {
-        addMultipleValue(formToInfinitives, form, infinitiveId);
-      }
-    }
-  }
-
-  for (const [verbType, data] of Object.entries(regularVerbs)) {
-    for (const [tense, endings] of Object.entries(data)) {
-      for (const ending of Array.isArray(endings) ? endings : [endings]) {
-        endingToVerbType[ending] = verbType;
-      }
-      if (["participe présent", "participe passé"].includes(tense)) {
-        for (const agreement of ["e", "s", "es"]) {
-          endingToVerbType[endings + agreement] = verbType;
-        }
-      }
-    }
-  }
-}
-buildVerbs();
 
 function replaceLastOccurance(text, char, replacement) {
   const index = text.lastIndexOf(char);
@@ -207,7 +163,7 @@ function regularVerbTenses(base, verbType, form) {
 }
 
 function findInfinitiveTenses(text) {
-  if (infinitives.includes(text)) {
+  if (verbFormFinder.isIrregularInfinitive(text)) {
     return [verbTenses(text)];
   }
   if (/er$/i.test(text) && regularVerbBases1.has(text.slice(0, -2))) {
@@ -220,57 +176,9 @@ function findInfinitiveTenses(text) {
 }
 
 function getConjugation(form) {
-  const infinitiveIds = formToInfinitives[form];
-  if (infinitiveIds !== undefined) {
-    return infinitiveIds.map((id) => {
-      const infinitive = infinitives[id];
-      return verbTenses(infinitive, form);
-    });
-  } else {
-    for (let i = 1; i <= 8; i++) {
-      const baseLength = form.length - i;
-      if (baseLength >= 2) {
-        let base = form.slice(0, baseLength);
-        const ending = form.slice(baseLength);
-        let verbType = endingToVerbType[ending];
-        if (verbType) {
-          const verbs =
-            verbType === "1" ? regularVerbBases1 : regularVerbBases2;
-          const bases = [base];
-          if (verbType === "1") {
-            if (/ell$|ett$|ge$/i.test(base)) {
-              bases[1] = base.slice(0, -1);
-            } else if (/èt$|èl$|èc$|èm$|èp$|èr$|ès$|èv$|èvr$/i.test(base)) {
-              bases[1] = replaceLastOccurance(base, "è", "e");
-            } else if (
-              /èbr$|èc$|èch$|ècr$|èd$|ègl$|ègn$|ègr$|ègu$|èl$|èm$|èn$|èqu$|èr$|ès$|èt$|ètr$|èvr$|èy$/i.test(
-                base,
-              )
-            ) {
-              bases[1] = replaceLastOccurance(base, "è", "é");
-            } else if (/ç$/i.test(base)) {
-              bases[1] = replaceLastOccurance(base, "ç", "c");
-            } else if (/ai$|oi$|ui$/i.test(base)) {
-              bases[1] = replaceLastOccurance(base, "i", "y");
-            }
-          }
-          const result = bases
-            .map((base) => {
-              if (verbs.has(base)) {
-                const infinitive = base + (verbType === "1" ? "er" : "ir");
-                return verbTenses(infinitive, form);
-              }
-            })
-            .filter((it) => it);
-          if (result.length) {
-            return result;
-          }
-        }
-      }
-    }
-  }
+  const infinitives = verbFormFinder.infinitivesOfForm(form);
+  return infinitives?.map((infinitive) => verbTenses(infinitive, form));
 }
-
 function getYandexTranslationURL(text, pair) {
   const url = new URL(
     "https://dictionary.yandex.net/dicservice.json/lookupMultiple",

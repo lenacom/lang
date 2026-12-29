@@ -1,3 +1,9 @@
+// DEPRECATED - do not use as a source of French verbs. Only the deprecated page
+// training/fr/fr_verbs.deprecated.html still reads it. It is just the verbs whose forms
+// are among the 50 000 most frequent words (raw_words.txt), so it is incomplete (2723
+// verbs), has misspellings ("appeller", "vérier", "ecouter"), non-verbs ("super",
+// "tweeter") and phrases ("faire valoir"). Use frequent_verbs_lexique.txt (Lexique 3,
+// 6400 lemmas) instead.
 const all_verbs = [
   ["être", "быть", 12077423, true],
   ["avoir", "есть", 10269875, true],

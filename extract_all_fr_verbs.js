@@ -1,3 +1,5 @@
+// DEPRECATED: its output (src/fr/all_verbs.js, strange_verbs.js) is no longer a source of
+// verbs - use src/fr/frequent_verbs_lexique.txt (Lexique 3) instead.
 const fs = require("fs");
 
 const SRC = "./src";
@@ -454,7 +456,10 @@ function writeToFile(map, fileName) {
     data.push(row);
   }
   data.sort((a, b) => b[2] - a[2]);
-  let content = "const all_verbs = [\r\n";
+  let content =
+    "// DEPRECATED - do not use as a source of French verbs (incomplete, has misspellings and non-verbs).\r\n" +
+    "// Use src/fr/frequent_verbs_lexique.txt (Lexique 3) instead.\r\n" +
+    "const all_verbs = [\r\n";
   content += data
     .map((it) => `["${it[0]}", "${it[1]}", ${it[2]}, ${it[3]}],`)
     .join("\r\n");
