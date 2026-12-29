@@ -1788,6 +1788,20 @@ function usesEtreVerb(infinitive) {
   return typeof etreVerbs !== "undefined" && etreVerbs.includes(infinitive);
 }
 
+// the tense keys of markVerbEnding (verb_endings.js) by the names of the tenses
+const VERB_ENDING_TENSE_KEYS = {
+  "présent": "p",
+  imparfait: "i",
+  "passé simple": "ps",
+  "futur simple": "f",
+  "conditionnel présent": "c",
+  "subjonctif présent": "s",
+  "subjonctif imparfait": "si",
+  imperatif: "im",
+  "participe présent": "ppr",
+  "participe passé": "ppa",
+};
+
 function getConjugationHTML(text, data, { showToggle = true } = {}) {
   return data
     ?.map(({ infinitive, type, tenses }) => {
@@ -1799,10 +1813,13 @@ function getConjugationHTML(text, data, { showToggle = true } = {}) {
         const matches = (form) =>
           isParticiple ? participleAgreementMatches(form, text) : form === text;
 
-        let formsHTML = forms.map((form) => {
-          return matches(form)
-            ? `<span style='color:red; font-weight:bold;'>${form}</span>`
-            : form;
+        // the ending of every form in bold; the form that was looked up in red
+        // (the colour alone, no bold of the whole form)
+        const tenseKey = VERB_ENDING_TENSE_KEYS[tenseName];
+        let formsHTML = forms.map((form, i) => {
+          const [stem, ending] = markVerbEnding(form, tenseKey, i);
+          const html = `${escHtml(stem)}${ending ? `<b>${escHtml(ending)}</b>` : ""}`;
+          return matches(form) ? `<span style='color:red;'>${html}</span>` : html;
         });
         let formsToSpeak = [...forms];
         if (forms.length === 6) {
@@ -1911,14 +1928,29 @@ function irregularAdjectiveHTML(text) {
   if (!masculine) return "";
   const item = irregularAdjectives[masculine];
   const forms = adjectiveForms(masculine, item);
-  const show = (list) =>
+  // the ending in bold: what follows the part that the form has in common with
+  // the form it is made from (the feminine from the masculine, a plural from its
+  // singular); nothing when the forms are the same or entirely different
+  const commonLength = (a, b) => {
+    let n = 0;
+    while (n < a.length && n < b.length && a[n] === b[n]) n++;
+    return n;
+  };
+  const show = (list, bases) =>
     list
-      .map((form) => (form === text ? `<span style='color:red; font-weight:bold;'>${form}</span>` : form))
+      .map((form) => {
+        const cut = bases ? Math.max(...bases.map((base) => commonLength(form, base))) : 0;
+        const html =
+          cut > 0 && cut < form.length
+            ? `${escHtml(form.slice(0, cut))}<b>${escHtml(form.slice(cut))}</b>`
+            : form;
+        return form === text ? `<span style='color:red;'>${html}</span>` : html;
+      })
       .join(", ");
-  const row = (label, list) => `<div>${label}: ${show(list)}</div>`;
+  const row = (label, list, bases) => `<div>${label}: ${show(list, bases)}</div>`;
   // one speak button says all the forms at once, each form once
   const allForms = [...new Set(Object.values(forms).flat())].join(", ");
-  return `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div>${row("м.р.", forms.ms)}${row("ж.р.", forms.fs)}${row("м.р. мн.", forms.mp)}${row("ж.р. мн.", forms.fp)}${
+  return `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div>${row("м.р.", forms.ms)}${row("ж.р.", forms.fs, forms.ms)}${row("м.р. мн.", forms.mp, forms.ms)}${row("ж.р. мн.", forms.fp, forms.fs)}${
     item.alt ? `<div style="opacity: 0.7;">${item.alt} - перед гласной или h</div>` : ""
   }</div>${speakBtnHTML(allForms)}</div>`;
 }

@@ -25,6 +25,7 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync("./src/fr/verb_forms.js", "utf8"), sandbox);
+vm.runInContext(fs.readFileSync("./src/fr/verb_endings.js", "utf8"), sandbox);
 vm.runInContext(fs.readFileSync("./src/fr/verbs_code.js", "utf8"), sandbox);
 const call = (name, ...args) => sandbox[name] ?? vm.runInContext(name, sandbox);
 const fn = (name) => vm.runInContext(name, sandbox);
@@ -279,17 +280,17 @@ vm.runInContext(
   sandbox,
 );
 const adjectiveHTML = fn("irregularAdjectiveHTML");
-const red = (w) => `<span style='color:red; font-weight:bold;'>${w}</span>`;
+const red = (w) => `<span style='color:red;'>${w}</span>`;
 check("adjective: a feminine form shows all four, the selected one in red",
   adjectiveHTML("belle"),
-  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: beau, bel</div><div>ж.р.: ${red("belle")}</div><div>м.р. мн.: beaux</div><div>ж.р. мн.: belles</div><div style="opacity: 0.7;">bel - перед гласной или h</div></div></div>`);
+  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: beau, bel</div><div>ж.р.: ${red("bel<b>le</b>")}</div><div>м.р. мн.: beau<b>x</b></div><div>ж.р. мн.: belle<b>s</b></div><div style="opacity: 0.7;">bel - перед гласной или h</div></div></div>`);
 check("adjective: the form before a vowel is found too", adjectiveHTML("bel").includes(red("bel")), true);
 check("adjective: the masculine plural of -x is the masculine itself",
   adjectiveHTML("heureuse"),
-  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: heureux</div><div>ж.р.: ${red("heureuse")}</div><div>м.р. мн.: heureux</div><div>ж.р. мн.: heureuses</div></div></div>`);
-check("adjective: a plural form is found", adjectiveHTML("longues").includes(red("longues")), true);
+  `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;"><div><div>м.р.: heureux</div><div>ж.р.: ${red("heureu<b>se</b>")}</div><div>м.р. мн.: heureux</div><div>ж.р. мн.: heureuse<b>s</b></div></div></div>`);
+check("adjective: a plural form is found", adjectiveHTML("longues").includes(red("longue<b>s</b>")), true);
 check("adjective: a word with two plurals",
-  adjectiveHTML("glacial").includes("м.р. мн.: glacials, glaciaux"), true);
+  adjectiveHTML("glacial").includes("м.р. мн.: glacial<b>s</b>, glacia<b>ux</b>"), true);
 // the speak button says all the forms at once, each form once
 sandbox.window.speechSynthesis = {};
 check("adjective: one speak button for all the forms",
@@ -344,6 +345,7 @@ function speechWorld() {
   };
   vm.createContext(world);
   vm.runInContext(fs.readFileSync("./src/fr/verb_forms.js", "utf8"), world);
+vm.runInContext(fs.readFileSync("./src/fr/verb_endings.js", "utf8"), world);
 vm.runInContext(fs.readFileSync("./src/fr/verbs_code.js", "utf8"), world);
   return { world, spoken, synth, touch: () => listeners.pointerdown.forEach((f) => f({ target: {} })), speak: (t) => vm.runInContext(`speak(${JSON.stringify(t)})`, world) };
 }

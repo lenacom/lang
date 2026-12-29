@@ -11,7 +11,7 @@
 //                                           vowel stays: conduis -> conduisons - or the infinitive rules)
 //   - présent ils                           unless it is "nous" with -ons replaced by -ent
 //   - futur (je)                            unless it is the infinitive (without the final -e) + -ai
-//   - passé simple (je), participe passé    (always, when the verb has them)
+//   - participe passé                       (always, when the verb has it; the passé simple, a literary tense, is only in the full conjugation)
 //   - extra forms (tu / il / vous, imparfait, subjonctif, impératif, participe présent ...)
 //     only when the general rules cannot rebuild them - found by actually rebuilding
 //     every tense from the shown forms and comparing with the dictionary data.
@@ -24,6 +24,7 @@ const fs = require("fs");
 const path = require("path");
 const v = JSON.parse(fs.readFileSync(path.join(__dirname, "src/fr/irregular_verbs.json"), "utf8"));
 const { createKeyForms, FULL_CONJUGATION_ROOTS, usesEtre } = require("./verb_key_forms.js");
+const { markVerbEnding } = require("./src/fr/verb_endings.js");
 const { names, strip, eq, fam, members, roots, isRefl, lab, isDefective, analyze, TENSE_LABEL, PERS } = createKeyForms(v);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -157,31 +158,31 @@ for (const m of Object.keys(REGULAR_MODELS)) { members[m] = [m]; freqSet.add(m);
 
 // ---------------------------------------------------------------- groups
 const GROUPS = [
-  { id: "regular", title: "Правильные глаголы: 1-я группа (parler), 2-я группа (finir)", blurb: "Для сравнения: так выглядят глаголы, спрягающиеся по общим правилам.",
+  { id: "regular", lead: "Правильные глаголы: 1-я группа (parler), 2-я группа (finir)", blurb: "Для сравнения: так выглядят глаголы, спрягающиеся по общим правилам.",
     roots: ["parler", "finir"] },
-  { id: "total", title: "Полные исключения: être, avoir, aller, faire", blurb: "Не сводятся к общим правилам: проще выучить спряжение наизусть целиком.",
+  { id: "total", lead: "Полные исключения: être, avoir, aller, faire", blurb: "Не сводятся к общим правилам: проще выучить спряжение наизусть целиком.",
     roots: [...FULL_CONJUGATION_ROOTS] },
-  { id: "dre", title: "-dre, -re: rendre, mettre, battre, prendre, rompre…", blurb: "Одна основа на все формы (je rends, nous rendons, ils rendent), futur совпадает с инфинитивом. Нужно запомнить причастие и passé simple; у mettre, battre основа с -tt-, у prendre — pren-/prenn-.",
+  { id: "dre", ends: ["-dre", "-re"], ex: ["rendre", "mettre", "battre", "prendre", "rompre"], more: true, blurb: "Одна основа на все формы (je rends, nous rendons, ils rendent), futur совпадает с инфинитивом. Нужно запомнить причастие; у mettre, battre основа с -tt-, у prendre — pren-/prenn-.",
     roots: ["tendre", "rendre", "fendre", "descendre", "pendre", "vendre", "épandre", "fondre", "pondre", "tondre", "perdre", "mordre", "tordre", "rompre", "battre", "mettre", "prendre", "foutre"] },
-  { id: "indre", title: "-aindre, -eindre, -oindre: craindre, peindre, joindre; vaincre", blurb: "В nous/ils появляется -gn- (je crains, nous craignons); у vaincre — vainqu- перед гласной.",
+  { id: "indre", ends: ["-aindre", "-eindre", "-oindre"], ex: ["craindre", "peindre", "joindre", "vaincre"], blurb: "В nous/ils появляется -gn- (je crains, nous craignons); у vaincre — vainqu- перед гласной.",
     roots: ["craindre", "contraindre", "plaindre", "oindre", "peindre", "astreindre", "étreindre", "restreindre", "teindre", "ceindre", "empreindre", "feindre", "geindre", "enfreindre", "vaincre", "joindre", "poindre"] },
-  { id: "uire", title: "-uire, -ire, -crire: conduire, dire, lire, écrire, plaire…", blurb: "Основа nous с -s- (nous conduisons, nous lisons), основа je — без последней согласной. У écrire и его производных — основа écriv-.",
+  { id: "uire", ends: ["-uire", "-ire", "-crire"], ex: ["conduire", "dire", "lire", "écrire", "plaire"], more: true, blurb: "Основа nous с -s- (nous conduisons, nous lisons), основа je — без последней согласной. У écrire и его производных — основа écriv-.",
     roots: ["cuire", "conduire", "déduire", "enduire", "induire", "introduire", "produire", "réduire", "traduire", "séduire", "construire", "détruire", "instruire", "luire", "reluire", "nuire", "dire", "contredire", "dédire", "interdire", "médire", "prédire", "confire", "circoncire", "maudire", "suffire", "lire", "plaire", "taire", "écrire", "circonscrire", "inscrire", "prescrire", "proscrire", "transcrire", "souscrire"] },
-  { id: "ir", title: "-ir как partir, dormir, servir; suivre, vivre, courir, mourir, vêtir…", blurb: "Основа je обычно на одну согласную короче основы nous (je pars, nous partons); courir и mourir — удвоенное -rr- в futur.",
+  { id: "ir", ends: ["-ir"], ex: ["partir", "dormir", "servir", "suivre", "vivre", "courir", "mourir", "vêtir"], more: true, blurb: "Основа je обычно на одну согласную короче основы nous (je pars, nous partons); courir и mourir — удвоенное -rr- в futur.",
     roots: ["dormir", "sentir", "mentir", "partir", "repentir", "se repentir", "sortir", "servir", "suivre", "vivre", "vêtir", "courir", "mourir", "acquérir", "haïr", "bouillir", "repartir"] },
-  { id: "e1", title: "Спрягаются в présent как глаголы 1-й группы: ouvrir, offrir, souffrir, cueillir…", blurb: "j’ouvre, tu ouvres, il ouvre, nous ouvrons, vous ouvrez, ils ouvrent — окончания -e, -es, -e, -ons, -ez, -ent, как у parler. Поэтому в présent показана только форма je.",
+  { id: "e1", lead: "Спрягаются в présent как глаголы 1-й группы", ex: ["ouvrir", "offrir", "souffrir", "cueillir"], more: true, blurb: "",
     roots: [] },
-  { id: "oir", title: "-oir: recevoir, devoir, pouvoir, vouloir, valoir, savoir…", blurb: "Основа меняется между «слабой» (nous devons) и «сильной» (je dois, ils doivent).",
+  { id: "oir", ends: ["-oir"], ex: ["recevoir", "devoir", "pouvoir", "vouloir", "valoir", "savoir"], more: true, blurb: "Основа меняется между «слабой» (nous devons) и «сильной» (je dois, ils doivent).",
     roots: ["recevoir", "percevoir", "concevoir", "décevoir", "devoir", "mouvoir", "pouvoir", "vouloir", "valoir", "prévaloir", "savoir"] },
-  { id: "enir", title: "-enir: tenir, venir (и их производные)", blurb: "je tiens, nous tenons, ils tiennent; futur tiendrai; passé simple tins.",
+  { id: "enir", lead: "-enir: tenir, venir (и их производные)", blurb: "",
     roots: ["tenir", "venir"] },
-  { id: "aitre", title: "-aître, -oître: connaître, paraître, naître, croître", blurb: "Основа nous с -aiss-, у il — циркумфлекс (il connaît).",
+  { id: "aitre", ends: ["-aître", "-oître"], ex: ["connaître", "paraître", "naître", "croître"], blurb: "Основа nous с -aiss-, у il — циркумфлекс (il connaît).",
     roots: ["connaître", "paraître", "repaître", "paître", "naître", "croître", "accroître", "décroître", "recroître"] },
-  { id: "y", title: "Чередование y / i: croire, voir, fuir, envoyer…", blurb: "Перед гласной окончания i превращается в y: nous croyons, но je crois, ils croient.",
+  { id: "y", lead: "Чередование y / i", ex: ["croire", "voir", "fuir", "envoyer"], more: true, blurb: "Перед гласной окончания i превращается в y: nous croyons, но je crois, ils croient.",
     roots: ["croire", "fuir", "traire", "braire", "voir", "prévoir", "pourvoir", "choir", "déchoir", "surseoir", "asseoir", "ouîr", "ouïr", "envoyer"] },
-  { id: "misc", title: "-clure, -oudre, boire, rire, coudre, frire…", blurb: "Небольшие отдельные группы со своими основами (coudre — cous-, moudre — moul-, résoudre — résolv-, boire — buv-).",
+  { id: "misc", ends: ["-clure", "-oudre"], ex: ["boire", "rire", "coudre", "frire"], more: true, blurb: "Небольшие отдельные группы со своими основами.",
     roots: ["conclure", "exclure", "inclure", "occlure", "rire", "coudre", "moudre", "résoudre", "absoudre", "dissoudre", "boire", "clore", "éclore", "frire"] },
-  { id: "def", title: "Дефектные глаголы: только 3-е лицо или нет части времён", blurb: "Для чтения достаточно узнавать формы.",
+  { id: "def", lead: "Дефектные глаголы: только 3-е лицо или нет части времён", blurb: "",
     roots: ["falloir", "pleuvoir", "seoir", "advenir", "échoir", "gésir", "faillir"] },
 ];
 
@@ -222,8 +223,11 @@ const typical = normal.filter((r) => !["total"].includes((GROUPS.find((g) => g.r
 console.log("average shown, without être/avoir/aller/faire:", (typical.reduce((s, r) => s + A[r].chips.length, 0) / typical.length).toFixed(2));
 
 // ---------------------------------------------------------------- HTML
+// the passé simple is a literary tense: it is not among the key forms (chips), only in the full conjugation
 // a participe passé of a verb that takes être gets "(être)" (je suis venu)
-const chipHTML = (root) => (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${esc(c.text)}${c.k === "ppa" && usesEtre(root) ? " (être)" : ""}</span></span>`;
+// the ending of a form in bold (verb_endings.js); not in the total exceptions, whose forms are learnt whole
+const endingsHTML = (text, k, idx) => { const [a, b] = markVerbEnding(text, k, idx); return esc(a) + (b ? `<b>${esc(b)}</b>` : ""); };
+const chipHTML = (root) => (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${endingsHTML(c.text, c.k, c.idx)}${c.k === "ppa" && usesEtre(root) ? " (être)" : ""}</span></span>`;
 // the total exceptions (être, avoir, aller, faire): no short forms, only the whole conjugation (hidden until the row is clicked), nothing highlighted
 const FULL_ROOTS = new Set(GROUPS.find((g) => g.id === "total").roots);
 function rowHTML(r) {
@@ -238,15 +242,16 @@ function rowHTML(r) {
   const q = members[r].map((m) => m + " " + (RU[m] || "")).join(" ").toLowerCase();
   // cells to colour in the full conjugation: red ones as they are, green ones with a "g!" prefix
   const mask = full ? "" : a.chips.flatMap((c) => c.cells.map((x) => (c.red ? x : "g!" + x))).join(" ");
-  const note = r in REGULAR_MODELS ? "" : a.stat.cls === "e" ? `<span class="tag">présent как 1-я группа</span>` : a.stat.defective ? `<span class="tag">дефектный</span>` : "";
   return `<tr class="row${anyFreq ? " anyf" : ""}" data-root="${esc(r)}" data-mask="${esc(mask)}" data-q="${esc(q)}">` +
-    `<td class="vn"><a class="m root${rootFreq ? " f1" : ""}" data-v="${esc(r)}">${esc(strip(r))}</a><div class="ru">${esc(RU[r] || "")}</div>${note}${memHTML}</td>` +
-    `<td class="chips">${full ? `<span class="small">спряжение целиком — нажмите на строку</span>` : a.chips.map(chipHTML(r)).join("")}</td></tr>` +
+    `<td class="vn"><a class="m root${rootFreq ? " f1" : ""}" data-v="${esc(r)}">${esc(strip(r))}</a><div class="ru">${esc(RU[r] || "")}</div>${memHTML}</td>` +
+    `<td class="chips">${full ? `<span class="small">спряжение целиком — нажмите на строку</span>` : a.chips.filter((c) => c.k !== "ps").map(chipHTML(r)).join("")}</td></tr>` +
     `<tr class="det" hidden><td colspan="2"><div class="conj"></div></td></tr>`;
 }
+// the heading of a group: its endings and examples ("-dre, -re: rendre, mettre…"); the page script rebuilds it from the verbs that are shown
+const groupTitle = (g) => (g.ends || g.ex ? [[...(g.lead ? [g.lead] : []), ...(g.ends || [])].join(", "), (g.ex || []).join(", ") + (g.more ? "…" : "")].filter(Boolean).join(": ") : g.lead);
 const groupsHTML = GROUPS.filter((g) => g.roots.length).map((g) => {
   const vs = g.roots.reduce((t, r) => t + members[r].length, 0);
-  return `<section class="fam" id="g-${g.id}" data-n="${g.roots.length}"><h3>${esc(g.title)} <span class="small gc">· семей: ${g.roots.length}, глаголов: ${vs}</span></h3><p>${g.blurb}</p><table><tbody>${g.roots.map(rowHTML).join("")}</tbody></table></section>`;
+  return `<section class="fam" id="g-${g.id}" data-n="${g.roots.length}" data-g="${esc(JSON.stringify({ lead: g.lead || "", ends: g.ends || [], ex: g.ex || [], more: !!g.more, dyn: !!(g.ends || g.ex) }))}"><h3><span class="gt">${esc(groupTitle(g))}</span> <span class="small gc">· семей: ${g.roots.length}, глаголов: ${vs}</span></h3>${g.blurb ? `<p>${g.blurb}</p>` : ""}<table><tbody>${g.roots.map(rowHTML).join("")}</tbody></table></section>`;
 }).join("\n");
 
 // compact conjugation data for the whole dictionary
@@ -259,7 +264,7 @@ for (const n of [...names, ...Object.keys(REGULAR_MODELS)]) {
   if (o["participe passé"]) d.ppa = o["participe passé"];
   if (isRefl(n)) d.r = 1;
   if (usesEtre(n)) d.e = 1;
-  d.ru = RU[n] || "";
+  d.ru = RU[n] || ""; if (FULL_ROOTS.has(fam[n])) d.full = 1;
   VD[n] = d;
 }
 
@@ -278,7 +283,7 @@ h1{font-size:27px;margin:0 0 6px}h3{margin:10px 0 4px;font-size:18px}
 #q{flex:1 1 220px;padding:8px 12px;font-size:16px;border:1px solid var(--line);border-radius:8px}
 #cnt{color:var(--mut);font-size:14px}
 .c{display:inline-block;padding:1px 7px;border-radius:6px;font-family:Consolas,"Courier New",monospace;font-size:14.5px;border:1px solid}
-.c.l{color:var(--learn);background:var(--learnbg);border-color:#f0b4b4;font-weight:600}
+.c.l{color:var(--learn);background:var(--learnbg);border-color:#f0b4b4}.c b{font-weight:800}
 .c.d{color:var(--der);background:var(--derbg);border-color:#b7dfbc}
 table{border-collapse:collapse;width:100%}
 .fam{background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px 14px 10px;margin:16px 0}
@@ -291,7 +296,6 @@ a.m.root{font-weight:700;font-size:17px}
 .ru{color:#444;font-size:14px}
 .mem{margin-top:4px;font-size:12.5px;line-height:1.5}.mem a.m{display:inline-block;margin:0 8px 0 0;white-space:nowrap}.mem small{color:var(--mut)}
 .hit{margin-top:4px;font-size:13px;color:#444;line-height:1.45}.hit b{color:var(--learn)}.hit:empty{display:none}
-.tag{display:inline-block;font-size:11.5px;color:#6d4c00;background:#fff3d6;border:1px solid #efd9a0;border-radius:5px;padding:0 6px;margin-top:2px}
 .cw{display:inline-block;margin:2px 12px 4px 0;vertical-align:top}.cw i{display:block;font-size:11px;color:var(--mut);font-style:normal}
 tr.det td{background:#fdfcf9;padding:10px 8px}
 .conj h4{margin:0 0 6px;font-size:16px}
@@ -310,6 +314,7 @@ body.freq .mem a.m:not(.f1){display:none}
 
 const pageJS = `
 var V=${JSON.stringify(VD)};
+${fs.readFileSync(path.join(__dirname, "src/fr/verb_endings.js"), "utf8")}
 var PERS=["je","tu","il","nous","vous","ils"],REFL=["me","te","se","nous","vous","se"];
 var COLS=[["p","présent"],["i","imparfait"],["f","futur"],["c","conditionnel"],["s","subjonctif présent"],["im","impératif"],["ps","passé simple"],["si","subjonctif imparfait"]];
 var VOW=/^(?!ha[iï])[aeiouyhâàéèêëîïôöûüœæ]/i;
@@ -344,8 +349,8 @@ document.addEventListener("click",function(e){
 function conj(name,mask){
   var d=V[name], set={}; mask.split(" ").forEach(function(x){ if(!x) return; if(x.indexOf("g!")===0) set[x.slice(2)]="d"; else set[x]="l"; });
   // a form to learn (red) or following a rule (green) is a pill, like in the short row; the others are plain text
-  function pill(k,text,plain){ return set[k] ? '<span class="c '+set[k]+'">'+esc(text)+'</span>' : (plain||esc)(text); }
-  function bold(t){ return '<b>'+esc(t)+'</b>'; }
+  function mk(text,k,i){ if(d.full) return esc(text); var m=markVerbEnding(text,k,i); return esc(m[0])+(m[1]?'<b>'+esc(m[1])+'</b>':''); }
+  function pill(k,text,tk,ti){ var h=mk(text,tk,ti); return set[k] ? '<span class="c '+set[k]+'">'+h+'</span>' : h; }
   var h='<h4>'+esc(name)+' — '+esc(d.ru)+'</h4><table><thead><tr><th></th>';
   PERS.forEach(function(p){ h+='<th>'+p+'</th>'; }); h+='</tr></thead><tbody>';
   COLS.forEach(function(t){
@@ -356,13 +361,13 @@ function conj(name,mask){
     for(var c=0;c<6;c++){
       var idx=pos.indexOf(c), f= idx>-1 ? a[idx] : "";
       if(!f){ h+='<td></td>'; continue; }
-      h+='<td>'+pill(k+":"+idx,cell(d,c,f))+'</td>';
+      h+='<td>'+pill(k+":"+idx,cell(d,c,f),k,idx)+'</td>';
     }
     h+='</tr>';
   });
   h+='</tbody></table><div class="pp">';
-  if(d.ppr) h+='<span>participe présent: '+pill("ppr:0",d.ppr,bold)+'</span>';
-  if(d.ppa) h+='<span>participe passé: '+pill("ppa:0",d.ppa,bold)+(d.e?" (être)":"")+'</span>';
+  if(d.ppr) h+='<span>participe présent: '+pill("ppr:0",d.ppr,"ppr",0)+'</span>';
+  if(d.ppa) h+='<span>participe passé: '+pill("ppa:0",d.ppa,"ppa",0)+(d.e?" (être)":"")+'</span>';
   h+=sayBtn([d.ppr,d.ppa].filter(Boolean).join(", ")+".");
   return h+'</div>';
 }
@@ -407,6 +412,18 @@ function hitHTML(hits,verbs){
     return '<div><b>'+esc(b.f)+'</b> — <a class="m" data-v="'+esc(b.n)+'">'+esc(b.n)+'</a>: '+b.o.map(function(l){ return esc(l)+(b.t[l].length?" ("+b.t[l].join(", ")+")":""); }).join("; ")+'</div>';
   }).join("");
 }
+// the heading of a group: its endings and examples; with the roots given (the verbs shown now)
+// only the endings that some of them have, and those verbs as the examples
+function groupTitle(g,roots){
+  if(!g.dyn) return g.lead;
+  var ends=g.ends, ex=g.ex, more=g.more;
+  if(roots){
+    ends=ends.filter(function(e){ return roots.some(function(r){ return r.slice(1-e.length)===e.slice(1); }); });
+    more=roots.length>6; ex=roots.slice(0,6);
+  }
+  var head=[g.lead].concat(ends).filter(Boolean).join(", "), verbs=ex.join(", ")+(more?"…":"");
+  return [head,verbs].filter(Boolean).join(": ");
+}
 function apply(){
   var q=document.getElementById("q").value.trim().toLowerCase(), nf=0, nv=0;
   var qn=norm(q), hits=qn ? FIDX[stripPron(qn)] || [] : [];
@@ -420,9 +437,11 @@ function apply(){
     if(show){ nf++; nv+= +r.getAttribute("data-nv"); }
   });
   // every group shows the numbers of what is visible in it now
+  var dyn= mode==="freq" && !q;
   secs.forEach(function(s){
     var vis=[].filter.call(s.querySelectorAll("tr.row"),function(r){return r.style.display!=="none";});
     s.style.display= vis.length ? "" : "none";
+    s.querySelector(".gt").textContent=groupTitle(JSON.parse(s.getAttribute("data-g")), dyn ? vis.map(function(r){ return r.getAttribute("data-root").replace(/^(se |s'|s’)/,""); }) : null);
     s.querySelector(".gc").textContent="· семей: "+vis.length+", глаголов: "+vis.reduce(function(t,r){return t+ +r.getAttribute("data-nv");},0);
   });
   document.getElementById("cnt").textContent="Показано семей: "+nf+", глаголов: "+nv;
@@ -453,13 +472,12 @@ const html = `<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Неправильные глаголы: что нужно запомнить</title><style>${css}</style></head><body><div class="wrap">
 <h1>Неправильные французские глаголы: что нужно запомнить</h1>
-<p class="sub">Для каждого глагола показаны только ключевые формы, остальное строится по общим правилам. <span class="c l">Красным</span> выделено то, что по правилам не получается и его нужно запомнить, <span class="c d">зелёным</span> — формы, которые выводятся по правилу. Нажмите на строку или на глагол — откроется полное спряжение с теми же цветами.</p>
+<p class="sub">Для каждого глагола показаны только ключевые формы, остальное строится по общим правилам. <span class="c l">Красным</span> выделено то, что по правилам не получается и его нужно запомнить, <span class="c d">зелёным</span> — формы, которые выводятся по правилу. Жирным выделены окончания. Нажмите на строку или на глагол — откроется полное спряжение с теми же цветами.</p>
 <div class="how"><b>Что не показано, потому что выводится:</b>
 <ul>
 <li><b>ils</b> présent — если это форма <b>nous</b> с -ent вместо -ons (nous rendons → ils rendent);</li>
 <li><b>futur</b> — если совпадает с инфинитивом (rendre → je rendrai; partir → je partirai);</li>
 <li><b>imparfait</b> — основа из формы <b>nous</b> présent (без -ons): nous prenons → je prenais, nous prenions; nous faisons → je faisais (исключение — être: j’étais);</li>
-<li><b>passé simple</b> — если форма <b>je</b> получается из формы <b>nous</b> présent заменой -ons на -is: nous rendons → je rendis; nous partons → je partis; nous dormons → je dormis;</li>
 <li><b>subjonctif présent</b> — если формы <b>je</b>, <b>tu</b>, <b>il</b>, <b>ils</b> выводятся из формы <b>ils</b> présent (без -ent) + -e, -es, -e, -ent; если формы <b>nous</b> и <b>vous</b> выводятся из форм <b>nous</b> и <b>vous</b> présent (без -ons, -ez) + -ions, -iez: ils prennent → que je prenne, nous prenons → que nous prenions, vous prenez → que vous preniez; ils doivent → que je doive, nous devons → que nous devions.</li>
 </ul></div>
 <div class="bar"><div class="seg"><button data-m="freq" class="on">Самые частотные (~${FREQ_N})</button><button data-m="all">Все (${names.length})</button></div>

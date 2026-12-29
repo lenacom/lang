@@ -13,7 +13,8 @@ const regularVerbs = JSON.parse(
 const regularVerbs1 = fs.readFileSync(`${SRC}/fr/regular_verbs1.txt`, "utf8");
 const regularVerbs2 = fs.readFileSync(`${SRC}/fr/regular_verbs2.txt`, "utf8");
 const verbFormsCode = fs.readFileSync(`${SRC}/fr/verb_forms.js`, "utf8");
-const verbsCode = fs.readFileSync(`${SRC}/fr/verbs_code.js`, "utf8");
+const verbEndingsCode = fs.readFileSync(`${SRC}/fr/verb_endings.js`, "utf8");
+const verbsCode =fs.readFileSync(`${SRC}/fr/verbs_code.js`, "utf8");
 // adjectives with special feminine/plural forms (see extract_irregular_adjectives.js)
 const irregularAdjectives = JSON.parse(
   fs.readFileSync(`${SRC}/fr/irregular_adjectives.json`, "utf8"),
@@ -71,6 +72,9 @@ content += `const regularVerbBases2 = ${regularVerbBases(regularVerbs2)};`;
 content += "\r\n";
 // the shared "which verb is this form" code goes in front: verbs_code.js builds its finder at load time
 content += verbFormsCode;
+content += "\r\n";
+// markVerbEnding: the ending of a verb form is shown in bold
+content += verbEndingsCode;
 content += "\r\n";
 content += verbsCode;
 content += "\r\n";
