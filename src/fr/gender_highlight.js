@@ -228,6 +228,8 @@ const VERB_FORM_FINDER = createVerbFormFinder({
   regularVerbBases1: new Set(readVerbLines("regular_verbs1.txt").map((it) => it.trim().slice(0, -2))),
   regularVerbBases2: new Set(readVerbLines("regular_verbs2.txt").map((it) => it.trim().slice(0, -2))),
 });
+// every verb lemma of Lexique 3 ("rank lemma frequency" lines)
+const LEXIQUE_VERB_LEMMAS = new Set(readVerbLines("frequent_verbs_lexique.txt").map((it) => it.split(/\s+/)[1]));
 const INTRANSITIVE_VERBS = new Set(readVerbLines("intransitive_verbs.txt").map((it) => it.split(" ")[0]));
 // every verb the form can belong to takes no direct object ("dort", "rire", "dîner"; but
 // not "vit": vivre, and also voir)
@@ -728,6 +730,47 @@ function isTriggerWord(cleaned) {
   );
 }
 
+// the word can be an adjective: tagged as one, a Lexique adjective form, an untagged
+// adjective, or an inflected form of a tagged one ("prochaine" - "prochain")
+function isPossibleAdjective(cleaned, cache) {
+  const cached = cleaned in cache ? normalizeCacheEntry(cache[cleaned]) : null;
+  return (
+    !!cached &&
+    (cached.isAdjectiveOnly ||
+      cached.isAdjective ||
+      ADJECTIVE_FORMS.has(cleaned) ||
+      UNTAGGED_ADJECTIVE_WORDS.has(cleaned) ||
+      adjectiveLemmaCandidates(cleaned).some((lemma) => {
+        const l = lemma in cache ? normalizeCacheEntry(cache[lemma]) : null;
+        return l && (l.isAdjective || l.isAdjectiveOnly);
+      }))
+  );
+}
+
+// only possible adjectives (and closed-class words) stand between the article and the
+// candidate: "la large pédale", but not "un âge très avancé" (the adverb "très" breaks it)
+function onlyPossibleAdjectivesBefore(candidates, candidate, cache) {
+  return candidates
+    .slice(0, candidates.indexOf(candidate))
+    .filter((before) => !isExcludedCandidate(cleanWord(before.word)))
+    .every((before) => isPossibleAdjective(cleanWord(before.word), cache));
+}
+
+// a word the dictionary has nothing about: no noun/verb/adjective entry, not a verb
+// form, not a closed-class word, not an adverb in -ment ("toutepuissance")
+function isUnknownWord(cleaned, cache) {
+  if (!cleaned || cleaned.length < 3 || isExcludedCandidate(cleaned) || DEGREE_ADVERBS.has(cleaned)) {
+    return false;
+  }
+  if (cleaned.endsWith("ment") || /\d/.test(cleaned)) return false;
+  if (!(cleaned in cache) || isStaleCacheEntry(cache[cleaned])) return false;
+  const entry = normalizeCacheEntry(cache[cleaned]);
+  if (entry.gender || entry.isNoun || entry.isVerb || entry.isAdjective || entry.isAdjectiveOnly) {
+    return false;
+  }
+  return !isPossibleAdjective(cleaned, cache) && !VERB_FORM_FINDER.infinitivesOfForm(cleaned);
+}
+
 // capitalization is no longer a blanket exclusion: a proper noun ("Pierre")
 // usually has no dictionary entry at all and is simply never matched, while
 // a common noun that happens to be capitalized (mid-line sentence start
@@ -1135,7 +1178,14 @@ function findArticleInfo(tokens, i, cache) {
       isPureVerb(remainderCleaned, cache);
   }
   let idx = i + 1;
-  while (!clauseBroken && candidates.length < maxCandidates && idx < tokens.length) {
+  // the search looks at three words, but a degree adverb in front of the adjective ("un
+  // bien plus grand nombre": bien, plus) is not one of them - the noun comes behind it
+  let degreeAdverbs = 0;
+  while (
+    !clauseBroken &&
+    candidates.length - degreeAdverbs < maxCandidates &&
+    idx < tokens.length
+  ) {
     if (!/^\s+$/.test(tokens[idx])) {
       if (startsGroup(tokens[idx])) {
         break;
@@ -1173,6 +1223,15 @@ function findArticleInfo(tokens, i, cache) {
         clauseBroken = true;
       } else {
         candidates.push({ word: tokens[idx], tokenIndex: idx });
+        // only the ones standing right behind the article ("une bête pas très grosse":
+        // très comes behind the noun and is not meant)
+        if (
+          maxCandidates > 1 &&
+          DEGREE_ADVERBS.has(wordCleaned) &&
+          candidates.length - 1 === degreeAdverbs
+        ) {
+          degreeAdverbs++;
+        }
       }
       prevCleaned = wordCleaned;
       if (
@@ -1258,7 +1317,7 @@ function substantivizedCandidates(info, cache) {
 
 // the words right before an article and right after the candidate noun after
 // it (empty when there is none), as cleaned words
-function verbNeighbourWords(tokens, articleIndex, candidate) {
+function verbNeighbourWords(tokens, articleIndex, candidate, cache) {
   let p = articleIndex - 1;
   while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
   let n = candidate.tokenIndex + 1;
@@ -1269,14 +1328,38 @@ function verbNeighbourWords(tokens, articleIndex, candidate) {
     p >= 0 && !endsGroup(tokens[p]) && !startsGroup(tokens[articleIndex]);
   const nextBelongs =
     n < tokens.length && !endsGroup(candidate.word) && !startsGroup(tokens[n]);
-  return [prevBelongs ? cleanWord(tokens[p]) : "", nextBelongs ? cleanWord(tokens[n]) : ""];
+  const words = [
+    prevBelongs ? cleanWord(tokens[p]) : "",
+    nextBelongs ? cleanWord(tokens[n]) : "",
+  ];
+  // "la porte massive s’ouvrit": possible adjectives between the word and the verb
+  // after it do not hide that verb, so the word behind them is looked at as well
+  // (the one right behind the word stays in the list: "la bouche ouverte" - a
+  // participle there is a sign of a verb itself)
+  let last = candidate.word;
+  let m = n;
+  while (
+    cache &&
+    m < tokens.length &&
+    !endsGroup(last) &&
+    !startsGroup(tokens[m]) &&
+    isPossibleAdjective(cleanWord(tokens[m]), cache)
+  ) {
+    last = tokens[m];
+    m++;
+    while (m < tokens.length && /^\s+$/.test(tokens[m])) m++;
+  }
+  if (m !== n && m < tokens.length && !endsGroup(last) && !startsGroup(tokens[m])) {
+    words.push(cleanWord(tokens[m]));
+  }
+  return words;
 }
 
 // an unmistakable finite verb: a form of être/avoir/aller or a word the cache
 // knows only as a verb (see isPureVerb)
 function hasVerbNeighbour(tokens, articleIndex, candidate, cache) {
   return (
-    verbNeighbourWords(tokens, articleIndex, candidate).some(
+    verbNeighbourWords(tokens, articleIndex, candidate, cache).some(
       (w) => w !== "" && (AUXILIARY_VERB_FORMS.has(w) || isPureVerb(w, cache)),
     ) ||
     isFollowedByReflexive(tokens, candidate) ||
@@ -1332,6 +1415,22 @@ function isPrecededByInfinitiveTakingVerb(tokens, articleIndex, cache) {
     AUXILIARY_VERB_FORMS.has(word) ||
     (word in cache && !isStaleCacheEntry(cache[word]) && normalizeCacheEntry(cache[word]).isVerb)
   );
+}
+
+// What the verb right before an article says about the words behind it:
+//   "finite": the clause has its verb ("a le pouvoir", "ai donné la pêche", "osciller la
+//     large pédale") - nothing behind the article is a second verb, not even an infinitive;
+//   "infinitive-taking": a verb that takes a bare infinitive ("il doit la danse", "il doit
+//     la porter") - a word behind the article can only be an infinitive verb, any other
+//     form of a verb-ambiguous word ("danse", "part") is the noun;
+//   null: no such verb, the word behind may well be a verb.
+// Never after a preposition ("obligé d’aller", "content de partir").
+function verbContextBefore(tokens, articleIndex, cache) {
+  if (isPrecededByCompoundVerb(tokens, articleIndex) || isPrecededByPlainVerb(tokens, articleIndex, cache)) {
+    return "finite";
+  }
+  if (isPrecededByInfinitiveTakingVerb(tokens, articleIndex, cache)) return "infinitive-taking";
+  return null;
 }
 
 // "ai donné le pouvoir", "a pris la part": two verb words in a row stand right
@@ -1495,6 +1594,9 @@ function highlightNounGender(line, nounGender, cache) {
       isFaire,
       isPrepositionTrigger,
     } = info;
+    // 1. the verb before the article is looked at ONCE and tells what the words behind
+    // it cannot be; the search below then goes its general way (see verbContextBefore)
+    const verbContext = isPrepositionTrigger ? null : verbContextBefore(tokens, i, cache);
     const isTout = TOUT_FORMS.has(cleanWord(articlePrefix));
     const isSuperlative =
       articleRemainder === null &&
@@ -1557,11 +1659,6 @@ function highlightNounGender(line, nounGender, cache) {
       if (
         foundEntry &&
         candidate === candidates[0] &&
-        !isPrepositionTrigger &&
-        !isTout &&
-        !isAvoir &&
-        !isEtre &&
-        !isFaire &&
         PLAIN_ARTICLE_RE.test(tokens[i]) &&
         isIntransitiveOnlyForm(cleaned) &&
         (expectedGender ?? foundEntry.gender)
@@ -1655,8 +1752,33 @@ function highlightNounGender(line, nounGender, cache) {
       if (isFaire && entry.isVerb && !FAIRE_INFINITIVE_RE.test(cleaned)) {
         entry = { ...entry, isVerb: false };
       }
+      // "l’en ferait repentir": an infinitive stays the verb even when the dictionary
+      // entry of the word has no verb flag (the verb list of Lexique knows it); and a
+      // capitalized name behind faire is no bare noun ("ce que fit David")
+      if (
+        isFaire &&
+        (LEXIQUE_VERB_LEMMAS.has(cleaned) || CAPITALIZED_WORD_RE.test(candidate.word))
+      ) {
+        continue;
+      }
       if (isAvoir && (entry.isAdjective || entry.isVerb)) {
         continue;
+      }
+      // the verb before the article already makes the word behind it a non-verb: the
+      // dictionary's verb flag no longer counts (a present participle is still a
+      // participle, and after a verb that takes an infinitive an infinitive stays one)
+      if (
+        verbContext &&
+        entry.isVerb &&
+        entry.gender &&
+        !cleaned.endsWith("ant") &&
+        (verbContext === "finite" || !entry.isInfinitive) &&
+        // the word after the article, or after possible adjectives only (up to the third
+        // word): "la large pédale". Anything else in front of it ("l’as prévenu") is
+        // another word of the clause
+        onlyPossibleAdjectivesBefore(candidates, candidate, cache)
+      ) {
+        entry = { ...entry, isVerb: false };
       }
       if (isUnambiguousNoun(entry)) {
         matchedGender = entry.gender;
@@ -1722,43 +1844,6 @@ function highlightNounGender(line, nounGender, cache) {
           UNTAGGED_ADJECTIVE_WORDS.has(
             cleanWord(candidates[candidates.indexOf(candidate) - 1].word),
           )
-        ) {
-          verbFallbackGender = entry.gender;
-          verbFallbackCandidate = candidate;
-          break;
-        }
-        // "ai donné le pouvoir de marcher": right after the article an infinitive that
-        // is also a noun in the dictionary (pouvoir, devoir, rire, dîner; not
-        // "voir"/"faire") is the noun when a compound verb ("ai donné") stands
-        // right before the article: the clause has its verb already (a plain
-        // infinitive after the pronoun "le" has a governing verb before it: "doit
-        // le faire")
-        // (only after an article: a verb before "de"/"à" says nothing about the
-        // word behind it - "obligé d’aller", "content de partir")
-        if (
-          !mustBeNoun &&
-          !isPrepositionTrigger &&
-          !verbFallbackCandidate &&
-          candidate === candidates[0] &&
-          entry.gender &&
-          entry.isInfinitive &&
-          entry.isNoun &&
-          (isPrecededByCompoundVerb(tokens, i) || isPrecededByPlainVerb(tokens, i, cache))
-        ) {
-          verbFallbackGender = entry.gender;
-          verbFallbackCandidate = candidate;
-          break;
-        }
-        // "il doit la danse": a verb that takes an infinitive stands before the
-        // article and the word is no infinitive - so it is the noun
-        if (
-          !mustBeNoun &&
-          !verbFallbackCandidate &&
-          candidate === candidates[0] &&
-          entry.gender &&
-          !entry.isInfinitive &&
-          !cleaned.endsWith("ant") &&
-          isPrecededByInfinitiveTakingVerb(tokens, i, cache)
         ) {
           verbFallbackGender = entry.gender;
           verbFallbackCandidate = candidate;
@@ -1854,18 +1939,26 @@ function highlightNounGender(line, nounGender, cache) {
       for (const candidate of substantivizedCandidates(info, cache)) {
         const cleaned = cleanWord(candidate.word);
         const cached = cleaned in cache ? normalizeCacheEntry(cache[cleaned]) : null;
-        const isAdjectiveForm =
-          cached &&
-          (cached.isAdjectiveOnly ||
-            cached.isAdjective ||
-            ADJECTIVE_FORMS.has(cleaned) ||
-            UNTAGGED_ADJECTIVE_WORDS.has(cleaned) ||
-            adjectiveLemmaCandidates(cleaned).some((lemma) => {
-              const l = lemma in cache ? normalizeCacheEntry(cache[lemma]) : null;
-              return l && (l.isAdjective || l.isAdjectiveOnly);
-            }));
+        const isAdjectiveForm = !!cached && isPossibleAdjective(cleaned, cache);
+        // "la toutepuissance paternelle": a word in front of it that the dictionary does
+        // not know at all (not a noun, verb form, adjective, adverb...) may well be the
+        // noun - then nothing is highlighted rather than the adjective
+        const unknownBefore = candidates.some((other) => {
+          if (other.tokenIndex >= candidate.tokenIndex) return false;
+          return isUnknownWord(cleanWord(other.word), cache);
+        });
+        // "la porte massive", "la figure bien faite": a word in front of it that can be a
+        // noun ("porte", "figure" - left unconfirmed because a verb is also possible) makes
+        // the adjective just an adjective, not the noun
+        const nounBefore = candidates.some((other) => {
+          if (other.tokenIndex === candidate.tokenIndex) return false;
+          const otherEntry = lookupNounEntry(cleanWord(other.word), nounGender, cache);
+          return !!otherEntry && !!otherEntry.gender;
+        });
         if (
           isAdjectiveForm &&
+          !nounBefore &&
+          !unknownBefore &&
           !(cached.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(candidate.word))
         ) {
           matchedGender = expectedGender;
@@ -1991,7 +2084,7 @@ function collectUnresolvedWords(line, nounGender, unresolved, cache) {
       // next to it (see hasVerbNeighbour), so those must be known: the one
       // BEFORE the article is never a candidate, so it is queued here
       if (cleaned in cache && normalizeCacheEntry(cache[cleaned]).isVerb) {
-        for (const w of verbNeighbourWords(tokens, i, firstCandidate)) {
+        for (const w of verbNeighbourWords(tokens, i, firstCandidate, cache)) {
           if (w && !(w in cache)) unresolved.add(w);
         }
       }
