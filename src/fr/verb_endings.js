@@ -7,7 +7,9 @@
 // "ppa"), idx the position in the array of that tense (for the impératif: tu, nous, vous).
 // No ending found (or nothing would be left of the stem): the ending is "".
 // The file is also pasted into the page, so it is written in plain ES5.
-function markVerbEnding(text, k, idx) {
+// For être, avoir, aller, faire and their compounds (s'en aller, refaire; the fourth argument, the infinitive) only the endings of the regular verbs are marked:
+// -s/-t, -ons, -ez, -ent in the present, -e/-s/-ons/-ez in the imperative; suis, sommes, êtes, sont, vont, faites… are learnt whole.
+function markVerbEnding(text, k, idx, verb) {
   var ENDINGS = {
     p: [/(?:es|e|s|x)$/, /(?:es|s|x)$/, /(?:e|t|d|c|ït)$/, /ons$/, /(?:ez|es)$/, /(?:ent|ont)$/],
     i: [/ais$/, /ais$/, /ait$/, /ions$/, /iez$/, /aient$/],
@@ -20,6 +22,14 @@ function markVerbEnding(text, k, idx) {
     ppr: [/ant$/],
     ppa: [/(?:ert|int|ous|is|it|us|os|é|û|ï|i|u)$/],
   };
+  if (verb && /(?:^|[ ’'])(?:être|avoir|aller)$|faire$/.test(verb)) {
+    ENDINGS.p = [/s$/, /(?:es|s)$/, /t$/, /ons$/, /ez$/, /ent$/];
+    if (/(?:^|[ ’'])être$/.test(verb)) { ENDINGS.p[0] = ENDINGS.p[2] = /(?!)/; } // je suis, il est: no ending
+    if (/(?:^|[ ’'])aller$/.test(verb)) { ENDINGS.p[0] = ENDINGS.p[1] = /(?!)/; } // je vais, tu vas
+    if (/(?:^|[ ’'])avoir$/.test(verb)) { ENDINGS.p[1] = /(?!)/; } // tu as
+    ENDINGS.s = [/e$/, /es$/, /e$/, /(?:ions|ons)$/, /(?:iez|ez)$/, /ent$/];
+    ENDINGS.im = [/(?:es|e|s)$/, /ons$/, /ez$/];
+  }
   var m = text.match(/^(.*?)([^ ’]+)$/);
   var rules = ENDINGS[k];
   var re = rules && (rules.length === 1 ? rules[0] : rules[idx]);

@@ -1817,7 +1817,7 @@ function getConjugationHTML(text, data, { showToggle = true } = {}) {
         // (the colour alone, no bold of the whole form)
         const tenseKey = VERB_ENDING_TENSE_KEYS[tenseName];
         let formsHTML = forms.map((form, i) => {
-          const [stem, ending] = markVerbEnding(form, tenseKey, i);
+          const [stem, ending] = markVerbEnding(form, tenseKey, i, infinitive);
           const html = `${escHtml(stem)}${ending ? `<b>${escHtml(ending)}</b>` : ""}`;
           return matches(form) ? `<span style='color:red;'>${html}</span>` : html;
         });

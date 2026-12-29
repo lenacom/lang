@@ -225,9 +225,9 @@ console.log("average shown, without être/avoir/aller/faire:", (typical.reduce((
 // ---------------------------------------------------------------- HTML
 // the passé simple is a literary tense: it is not among the key forms (chips), only in the full conjugation
 // a participe passé of a verb that takes être gets "(être)" (je suis venu)
-// the ending of a form in bold (verb_endings.js); not in the total exceptions, whose forms are learnt whole
-const endingsHTML = (text, k, idx) => { const [a, b] = markVerbEnding(text, k, idx); return esc(a) + (b ? `<b>${esc(b)}</b>` : ""); };
-const chipHTML = (root) => (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${endingsHTML(c.text, c.k, c.idx)}${c.k === "ppa" && usesEtre(root) ? " (être)" : ""}</span></span>`;
+// the ending of a form in bold (verb_endings.js); in the total exceptions (être, avoir, aller, faire) only the regular endings (-ons, -ez…)
+const endingsHTML = (text, k, idx, verb) => { const [a, b] = markVerbEnding(text, k, idx, verb); return esc(a) + (b ? `<b>${esc(b)}</b>` : ""); };
+const chipHTML = (root) => (c) => `<span class="cw"><i>${TENSE_LABEL[c.k]}</i><span class="c ${c.red ? "l" : "d"}">${endingsHTML(c.text, c.k, c.idx, root)}${c.k === "ppa" && usesEtre(root) ? " (être)" : ""}</span></span>`;
 // the total exceptions (être, avoir, aller, faire): no short forms, only the whole conjugation (hidden until the row is clicked), nothing highlighted
 const FULL_ROOTS = new Set(GROUPS.find((g) => g.id === "total").roots);
 function rowHTML(r) {
@@ -264,7 +264,7 @@ for (const n of [...names, ...Object.keys(REGULAR_MODELS)]) {
   if (o["participe passé"]) d.ppa = o["participe passé"];
   if (isRefl(n)) d.r = 1;
   if (usesEtre(n)) d.e = 1;
-  d.ru = RU[n] || ""; if (FULL_ROOTS.has(fam[n])) d.full = 1;
+  d.ru = RU[n] || ""; if (FULL_ROOTS.has(fam[n]) && fam[n] !== "avoir") d.full = 1;
   VD[n] = d;
 }
 
@@ -349,7 +349,7 @@ document.addEventListener("click",function(e){
 function conj(name,mask){
   var d=V[name], set={}; mask.split(" ").forEach(function(x){ if(!x) return; if(x.indexOf("g!")===0) set[x.slice(2)]="d"; else set[x]="l"; });
   // a form to learn (red) or following a rule (green) is a pill, like in the short row; the others are plain text
-  function mk(text,k,i){ if(d.full) return esc(text); var m=markVerbEnding(text,k,i); return esc(m[0])+(m[1]?'<b>'+esc(m[1])+'</b>':''); }
+  function mk(text,k,i){ var m=markVerbEnding(text,k,i,name); return esc(m[0])+(m[1]?'<b>'+esc(m[1])+'</b>':''); }
   function pill(k,text,tk,ti){ var h=mk(text,tk,ti); return set[k] ? '<span class="c '+set[k]+'">'+h+'</span>' : h; }
   var h='<h4>'+esc(name)+' — '+esc(d.ru)+'</h4><table><thead><tr><th></th>';
   PERS.forEach(function(p){ h+='<th>'+p+'</th>'; }); h+='</tr></thead><tbody>';
