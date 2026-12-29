@@ -730,6 +730,34 @@ function isTriggerWord(cleaned) {
   );
 }
 
+// Words that are ALSO adjectives/adverbs in the dictionary, like "chaud" or "froid" (so a bare
+// one after avoir/être/faire is skipped: "il a chaud", "il fait froid"), but that are the noun
+// there: "avoir mal", "faire mal". Not an adverb: "pas mal de gens", "ai mal parlé", "mal reçu",
+// "mal faire" (a verb form or "de" right behind it)
+const BARE_NOUN_AFTER_AVOIR_FAIRE = new Set(["mal"]);
+function isBareNounException(tokens, candidate, cleaned, cache) {
+  if (!BARE_NOUN_AFTER_AVOIR_FAIRE.has(cleaned)) return false;
+  let n = candidate.tokenIndex + 1;
+  while (n < tokens.length && /^\s+$/.test(tokens[n])) n++;
+  if (n >= tokens.length) return true;
+  if (/^d(e\b|['’])/iu.test(tokens[n])) return false;
+  const next = cleanWord(tokens[n]);
+  return !(
+    next &&
+    (LEXIQUE_VERB_LEMMAS.has(next) ||
+      !!VERB_FORM_FINDER.infinitivesOfForm(next) ||
+      isPureVerb(next, cache))
+  );
+}
+
+// Possessive pronouns and "seul": they stand for a noun without being one ("la sienne",
+// "une seule"), so the adjective-as-noun last resort leaves them alone
+const PRONOUN_LIKE_FORMS = new Set([
+  "mien", "mienne", "miens", "miennes", "tien", "tienne", "tiens", "tiennes",
+  "sien", "sienne", "siens", "siennes", "nôtre", "nôtres", "vôtre", "vôtres", "leur", "leurs",
+  "seul", "seule", "seuls", "seules",
+]);
+
 // the word can be an adjective: tagged as one, a Lexique adjective form, an untagged
 // adjective, or an inflected form of a tagged one ("prochaine" - "prochain")
 function isPossibleAdjective(cleaned, cache) {
@@ -1761,7 +1789,11 @@ function highlightNounGender(line, nounGender, cache) {
       ) {
         continue;
       }
-      if (isAvoir && (entry.isAdjective || entry.isVerb)) {
+      if (
+        isAvoir &&
+        (entry.isAdjective || entry.isVerb) &&
+        !isBareNounException(tokens, candidate, cleaned, cache)
+      ) {
         continue;
       }
       // the verb before the article already makes the word behind it a non-verb: the
@@ -1957,6 +1989,7 @@ function highlightNounGender(line, nounGender, cache) {
         });
         if (
           isAdjectiveForm &&
+          !PRONOUN_LIKE_FORMS.has(cleaned) &&
           !nounBefore &&
           !unknownBefore &&
           !(cached.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(candidate.word))
