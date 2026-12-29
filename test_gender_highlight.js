@@ -202,6 +202,33 @@ const CASES = [
   ["a-t-il honte ?", `a-t-il ${f("honte")} ?`, "same, with the -t- of the inversion"],
   ["n’avez-vous pas peur ?", `n’avez-vous pas ${f("peur")} ?`, "negation + inversion"],
 
+  // faire works like avoir: a bare noun right behind it (her report, 2026-12-29:
+  // "fera honneur")
+  ["il fera honneur à sa famille", `il fera ${m("honneur")} à sa ${f("famille")}`, "fera + a bare noun (her report)"],
+  ["ça fait peur", `ça fait ${f("peur")}`, "fait"],
+  ["il fait nuit", `il fait ${f("nuit")}`, "fait + nuit"],
+  ["faire attention", `faire ${f("attention")}`, "infinitive"],
+  ["ils font honte à leurs parents", `ils font ${f("honte")} à leurs ${m("parents")}`, "font"],
+  ["ça ne fait pas peur", `ça ne fait pas ${f("peur")}`, "negated: the noun is behind the pas"],
+  ["il fait chaud", "il fait chaud", "chaud is also an adjective: left alone"],
+  // an inflected adjective used as a noun: the dictionary tags only the lemma
+  // "pareil", the Lexique form list knows "pareille" (her report, 2026-12-29)
+  ["je suis obligé d’aller le voir", "je suis obligé d’aller le voir", "a verb before \"d’\" says nothing: aller (also a noun) stays an infinitive (her report 2026-12-29)"],
+  ["je suis content d’aller voir", "je suis content d’aller voir", "same, with an adjective that the dictionary also tags as a verb"],
+  ["il est forcé d’aller", "il est forcé d’aller", "same, at the end of the phrase"],
+  ["il ouvre la prochaine.",`il ouvre la ${f("prochaine")}.`, "inflected adjective with no dictionary tags, lemma 'prochain' is an adjective"],
+  ["il aime le rire", `il aime le ${m("rire")}`, "le + an infinitive of a verb with no direct object (rire): le is an article, the word is the noun (her rule, 2026-12-29)"],
+  ["elle entend le rire des enfants", `elle entend le ${m("rire")} des ${m("enfants")}`, "same, mid-sentence"],
+  ["il pense à l’aller", `il pense à l’${m("aller")}`, "l’ + aller (an intransitive verb that is also a noun)"],
+  ["ils attendent le déjeuner", `ils attendent le ${m("déjeuner")}`, "déjeuner: intransitive verb and noun"],
+  ["il le sourire", `il le ${m("sourire")}`, "sourire has no direct object, so le cannot be its object pronoun"],
+  ["elle la vit", "elle la vit", "vit is a form of vivre (intransitive) AND of voir (transitive): left alone"],
+  ["il va le voir", "il va le voir", "voir is transitive: le is the pronoun"],
+  ["il le dort", "il le dort", "dort is no noun: nothing to highlight"],
+  ["rende la pareille",`rende la ${f("pareille")}`, "la + a feminine adjective form used as a noun (her report)"],
+  ["Il lui rendra la pareille.", `Il lui rendra la ${f("pareille")}.`, "same, at the end of a sentence"],
+  ["elle fait venir son frère", `elle fait venir son ${m("frère")}`, "an infinitive behind fait is not a noun"],
+
   // "crainte" is a dictionary verb only as the feminine participle of craindre,
   // and a participle never stands right behind "la" (her report, 2026-12-09)
   ["Je vous enseignerai la crainte de Dieu.", `Je vous enseignerai la ${f("crainte")} de Dieu.`, "la + a word that is only a participle: the noun"],

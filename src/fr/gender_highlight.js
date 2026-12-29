@@ -55,6 +55,24 @@ const FRENCH_NUMBER_WORDS = [
 // those, they are the modifier whenever a word follows them in the phrase,
 // so a verb-ambiguous noun right after one ("salive", "pouvoir") is the
 // head noun (see fallbackUntagged in highlightNounGender)
+// Very rough lemma guesses for an inflected adjective ("prochaine" -> "prochain").
+// Only used where anything adjective-like is good enough (last-resort branch).
+function adjectiveLemmaCandidates(word) {
+  const out = [];
+  const add = (w) => { if (w.length > 2 && w !== word) out.push(w); };
+  if (word.endsWith("es")) add(word.slice(0, -2));
+  if (/[sex]$/u.test(word)) add(word.slice(0, -1));
+  if (word.endsWith("ne")) add(word.slice(0, -2) + "n");
+  if (word.endsWith("nne")) add(word.slice(0, -3) + "n");
+  if (word.endsWith("lle")) add(word.slice(0, -3) + "l");
+  if (word.endsWith("tte")) add(word.slice(0, -3) + "t");
+  if (word.endsWith("ère")) add(word.slice(0, -3) + "er");
+  if (word.endsWith("euse")) add(word.slice(0, -4) + "eux");
+  if (word.endsWith("ive")) add(word.slice(0, -3) + "if");
+  if (/ales?$/u.test(word)) add(word.replace(/ales?$/u, "al"));
+  return out;
+}
+
 const UNTAGGED_ADJECTIVE_WORDS = new Set([
   "deuxième", "troisième", "quatrième", "cinquième", "sixième", "septième",
   "huitième", "neuvième", "dixième", "onzième", "douzième",
@@ -195,6 +213,33 @@ const PREPOSITION_TRIGGERS = new Set([
 const IRREGULAR_VERBS = JSON.parse(
   fs.readFileSync(path.join(__dirname, "irregular_verbs.json"), "utf8"),
 );
+// "which verbs can this form belong to?" - the same code as the helper in the browser
+// (verb_forms.js). With the verbs that never take a direct object (intransitive_verbs.txt,
+// built from Lefff) it tells that "le/la/les" in front of such a form is an article
+const { createVerbFormFinder } = require("./verb_forms.js");
+const readVerbLines = (file) =>
+  fs
+    .readFileSync(path.join(__dirname, file), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() && !line.startsWith("#"));
+const VERB_FORM_FINDER = createVerbFormFinder({
+  irregularVerbs: IRREGULAR_VERBS,
+  regularVerbs: JSON.parse(fs.readFileSync(path.join(__dirname, "regular_verbs.json"), "utf8")),
+  regularVerbBases1: new Set(readVerbLines("regular_verbs1.txt").map((it) => it.trim().slice(0, -2))),
+  regularVerbBases2: new Set(readVerbLines("regular_verbs2.txt").map((it) => it.trim().slice(0, -2))),
+});
+const INTRANSITIVE_VERBS = new Set(readVerbLines("intransitive_verbs.txt").map((it) => it.split(" ")[0]));
+// every verb the form can belong to takes no direct object ("dort", "rire", "dîner"; but
+// not "vit": vivre, and also voir)
+const PLAIN_ARTICLE_RE = /^[^\p{L}’']*(le|la|les|l[’'])(?![\p{L}])/iu;
+function isIntransitiveOnlyForm(word) {
+  // the finder knows conjugated forms only, the infinitive itself is looked up directly
+  const infinitives = [
+    ...(VERB_FORM_FINDER.infinitivesOfForm(word) ?? []),
+    ...(INTRANSITIVE_VERBS.has(word) ? [word] : []),
+  ];
+  return infinitives.length > 0 && infinitives.every((infinitive) => INTRANSITIVE_VERBS.has(infinitive));
+}
 // AGREEING_PARTICIPLE_ONLY_FORMS are the same without the bare masculine
 // participle ("craint", "fait"): "il a fait" is the verb, whereas "il a crainte"
 // is the noun - a participle takes an agreement ending only when its object
@@ -258,6 +303,21 @@ const ETRE_FORMS = new Set([
   "fusse", "fusses", "fût", "fussions", "fussiez", "fussent",
   "être",
 ]);
+// faire builds the same kind of bare-noun phrase as avoir ("il fera honneur à sa
+// famille", "ça fait peur", "faire attention", "il fait nuit", "cela fait plaisir"),
+// so its forms are handled exactly like the forms of avoir: only the first word
+// after it, only an unambiguous noun ("il fait chaud", "ça fait venir" stay alone)
+const FAIRE_FORMS = new Set([
+  "fais", "fait", "faisons", "faites", "font",
+  "faisais", "faisait", "faisions", "faisiez", "faisaient",
+  "fis", "fit", "fîmes", "fîtes", "firent",
+  "ferai", "feras", "fera", "ferons", "ferez", "feront",
+  "ferais", "ferait", "ferions", "feriez", "feraient",
+  "fasse", "fasses", "fassions", "fassiez", "fassent",
+  "fisse", "fisses", "fît", "fissions", "fissiez", "fissent",
+  "faire", "faisant",
+]);
+const FAIRE_INFINITIVE_RE = /(?:er|ir|re|oir)$/u;
 // a short form is also another word when written with a capital: a capital
 // "A" opening a sentence is the preposition "à", so only the lowercase
 // spelling counts ("Est" = the east, "Es" ...)
@@ -279,7 +339,9 @@ function isAvoirTrigger(tokens, i) {
   // pronoun fused behind the verb
   const form = bare.replace(AVOIR_ELISION_RE, "").replace(AVOIR_INVERSION_RE, "");
   const lower = form.toLowerCase();
-  if (!AVOIR_FORMS.has(lower) && !ETRE_FORMS.has(lower)) return null;
+  if (!AVOIR_FORMS.has(lower) && !ETRE_FORMS.has(lower) && !FAIRE_FORMS.has(lower)) {
+    return null;
+  }
   if (AVOIR_LOWERCASE_ONLY.has(lower) && form !== lower) return null;
   let negated = /^n['’]/iu.test(bare);
   // a negation that is already closed in front of avoir belongs to another
@@ -302,7 +364,7 @@ function isAvoirTrigger(tokens, i) {
       return null;
     }
   }
-  return { negated, etre: ETRE_FORMS.has(lower) };
+  return { negated, etre: ETRE_FORMS.has(lower), faire: FAIRE_FORMS.has(lower) };
 }
 // "de"/"à" get the same 3-word adjective lookahead as articles (e.g. "de
 // haute naissance", "à haute voix") - the other prepositions stay at 1
@@ -882,6 +944,7 @@ function findArticleInfo(tokens, i, cache) {
   let isPrepositionTrigger = false;
   let isAvoir = false;
   let isEtre = false;
+  let isFaire = false;
   let avoirNegated = false;
   let expectedGender = null;
 
@@ -915,6 +978,7 @@ function findArticleInfo(tokens, i, cache) {
       isPrepositionTrigger = true;
       isAvoir = true;
       isEtre = avoir.etre;
+      isFaire = avoir.faire;
       avoirNegated = avoir.negated;
     }
   }
@@ -1160,6 +1224,8 @@ function findArticleInfo(tokens, i, cache) {
     mustBeNoun,
     isAvoir,
     isEtre,
+    isFaire,
+    isPrepositionTrigger,
     phraseEnds,
   };
 }
@@ -1426,6 +1492,8 @@ function highlightNounGender(line, nounGender, cache) {
       mustBeNoun,
       isAvoir,
       isEtre,
+      isFaire,
+      isPrepositionTrigger,
     } = info;
     const isTout = TOUT_FORMS.has(cleanWord(articlePrefix));
     const isSuperlative =
@@ -1482,6 +1550,26 @@ function highlightNounGender(line, nounGender, cache) {
         break;
       }
       const foundEntry = lookupNounEntry(cleaned, nounGender, cache);
+      // "le rire", "le dîner", "l’aller": the word right after le/la/les/l’ is a form
+      // of verbs that take no direct object, so the article cannot be an object
+      // pronoun (there is nothing to be the object of) - the word is the noun. Not
+      // for forms that also belong to a transitive verb ("la vit": vivre / voir)
+      if (
+        foundEntry &&
+        candidate === candidates[0] &&
+        !isPrepositionTrigger &&
+        !isTout &&
+        !isAvoir &&
+        !isEtre &&
+        !isFaire &&
+        PLAIN_ARTICLE_RE.test(tokens[i]) &&
+        isIntransitiveOnlyForm(cleaned) &&
+        (expectedGender ?? foundEntry.gender)
+      ) {
+        matchedGender = expectedGender ?? foundEntry.gender;
+        matchedCandidate = candidate;
+        break;
+      }
       // "tout" is also an adverb/pronoun, so the gender it seems to give is not
       // reliable: a noun with no gender of its own in the dictionary cannot
       // take it from "tout" ("tout autour" = all around, not a noun phrase)
@@ -1559,6 +1647,13 @@ function highlightNounGender(line, nounGender, cache) {
         (PARTICIPLE_ONLY_FORMS.has(cleaned) || PAST_PARTICIPLE_ENDING_RE.test(cleaned))
       ) {
         continue;
+      }
+      // behind faire a finite verb form cannot stand ("il fait nuit": nuit is
+      // also a form of nuire, "faire attention"), only an infinitive can ("fait
+      // venir"), so the dictionary's verb flag only counts for infinitive-looking
+      // words there
+      if (isFaire && entry.isVerb && !FAIRE_INFINITIVE_RE.test(cleaned)) {
+        entry = { ...entry, isVerb: false };
       }
       if (isAvoir && (entry.isAdjective || entry.isVerb)) {
         continue;
@@ -1638,8 +1733,11 @@ function highlightNounGender(line, nounGender, cache) {
         // right before the article: the clause has its verb already (a plain
         // infinitive after the pronoun "le" has a governing verb before it: "doit
         // le faire")
+        // (only after an article: a verb before "de"/"à" says nothing about the
+        // word behind it - "obligé d’aller", "content de partir")
         if (
           !mustBeNoun &&
+          !isPrepositionTrigger &&
           !verbFallbackCandidate &&
           candidate === candidates[0] &&
           entry.gender &&
@@ -1745,17 +1843,29 @@ function highlightNounGender(line, nounGender, cache) {
       matchedGender = verbFallbackGender;
       matchedCandidate = verbFallbackCandidate;
     }
-    // last resort: nothing in the phrase is a noun, and its final word is an
-    // adjective the dictionary has no noun sense for ("d’un démoniaque;") -
-    // it can only be the adjective used as a noun, and the article says which
-    // gender. Never for an elided "l’"/plural article (no gender to read)
+    // last resort: nothing in the phrase is a noun, and its final word can be an
+    // adjective ("d’un démoniaque;", "rend la pareille") - it can only be the
+    // adjective used as a noun, and the article says which gender. Never for an
+    // elided "l’"/plural article (no gender to read). A POSSIBLE adjective is
+    // enough, not only a word the dictionary tags as an adjective alone: an
+    // inflected form is often tagged by its lemma only ("pareille" - "pareil"),
+    // the Lexique forms list then says what it is
     if (!matchedCandidate && expectedGender && !isTout && !isSuperlative) {
       for (const candidate of substantivizedCandidates(info, cache)) {
         const cleaned = cleanWord(candidate.word);
         const cached = cleaned in cache ? normalizeCacheEntry(cache[cleaned]) : null;
-        if (
+        const isAdjectiveForm =
           cached &&
-          cached.isAdjectiveOnly &&
+          (cached.isAdjectiveOnly ||
+            cached.isAdjective ||
+            ADJECTIVE_FORMS.has(cleaned) ||
+            UNTAGGED_ADJECTIVE_WORDS.has(cleaned) ||
+            adjectiveLemmaCandidates(cleaned).some((lemma) => {
+              const l = lemma in cache ? normalizeCacheEntry(cache[lemma]) : null;
+              return l && (l.isAdjective || l.isAdjectiveOnly);
+            }));
+        if (
+          isAdjectiveForm &&
           !(cached.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(candidate.word))
         ) {
           matchedGender = expectedGender;
