@@ -1575,15 +1575,29 @@ function bareNounCandidate(tokens, i, nounGender) {
   return cleaned;
 }
 
+// "Cent mesures d’huile", "trois mesures de farine": a plural word right behind a
+// number is the noun even when it is also a verb form ("mesures"), unless a subject
+// pronoun stands in front of the number ("nous deux restons de ..."); an adjective
+// reading still keeps it out ("deux petits"), and so does a noun of both genders
+// ("cent livres de myrrhe" are la livre, the dictionary's le livre would be wrong)
+function isPluralNounAfterNumber(tokens, i, cleaned, entry) {
+  if (entry.isAdjective || entry.dualGender || !/[sx]$/.test(cleaned)) return false;
+  let p = i - 1;
+  while (p >= 0 && /^\s+$/.test(tokens[p])) p--;
+  if (p < 0 || !FRENCH_NUMBER_WORD_SET.has(cleanWord(tokens[p]))) return false;
+  let q = p - 1;
+  while (q >= 0 && /^\s+$/.test(tokens[q])) q--;
+  return q < 0 || !PRONOUNS_BEFORE_VERB.has(effectiveWord(tokens[q]));
+}
+
 // only an unambiguous noun counts: a gender of its own, and no verb or adjective
 // sense that could be what the word is here ("hache" is also hacher)
 function bareNounGender(tokens, i, nounGender, cache) {
   const cleaned = bareNounCandidate(tokens, i, nounGender);
   if (!cleaned) return null;
   const entry = lookupNounEntry(cleaned, nounGender, cache);
-  if (!entry || !entry.gender || !isUnambiguousNoun(entry) || entry.capitalizedOnly) {
-    return null;
-  }
+  if (!entry || !entry.gender || entry.capitalizedOnly) return null;
+  if (!isUnambiguousNoun(entry) && !isPluralNounAfterNumber(tokens, i, cleaned, entry)) return null;
   if (entry.hasCapitalizedVariant && CAPITALIZED_WORD_RE.test(tokens[i])) return null;
   return entry.gender;
 }

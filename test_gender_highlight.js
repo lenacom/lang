@@ -371,6 +371,12 @@ const CASES = [
   ["Pierre de son frère", `Pierre de son ${m("frère")}`, "a capitalized word inside the sentence is a name, never a bare noun"],
   ["il la porte", "il la porte", "a pronoun before la, nothing after: stays plain (pronoun + verb)"],
   ["il doit la porter", "il doit la porter", "an infinitive is never taken as the noun, even next to a verb"],
+
+  // --- her report, 2026-12-30 (Luc 16): a plural noun that is also a verb form, behind a number ---
+  ["Cent mesures d’huile, répondit-il.", `Cent ${f("mesures")} d’${f("huile")}, répondit-il.`, "mesures is also a verb form, but a plural word right behind a number is the noun"],
+  ["Cent mesures de blé, répondit-il.", `Cent ${f("mesures")} de ${m("blé")}, répondit-il.`, "same, de before a masculine noun"],
+  ["d’environ cent livres de myrrhe", `d’environ cent livres de ${f("myrrhe")}`, "livres is la livre (pound) here, but the dictionary has only le livre: a noun of both genders behind a number is not coloured"],
+  ["dans trois mesures de farine", `dans trois ${f("mesures")} de ${f("farine")}`, "same, behind a preposition and a number (this worked before)"],
 ];
 
 const cache = loadGenderCache();
