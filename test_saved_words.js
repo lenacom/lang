@@ -130,6 +130,20 @@ check("locate all: whole words",
 check("locate all: falls back to the next form only if the first has none",
   all(t2, ["chien", "chats"]).map((it) => t2.slice(it.start, it.end)), ["chats"]);
 
+// her report, 2026-12-31 (Psaume 71): "ondée" saved with no sentence and no form,
+// the text has "ondées"
+const t4 = "comme des ondées qui arrosent la campagne.";
+check("locate all: the headword finds its plural in the text",
+  all(t4, ["ondée", ""]).map((it) => t4.slice(it.start, it.end)), ["ondées"]);
+
+// her report, 2026-12-31: she selected "ondée" without the final s of "ondées"
+const whole = fn("wholeWordsAround");
+check("whole words: a selection that stops short of the end of the word",
+  whole(t4, 10, 15), "ondées");
+check("whole words: a selection cut at both ends", whole(t4, 11, 14), "ondées");
+check("whole words: a whole word stays", whole(t4, 10, 16), "ondées");
+check("whole words: a phrase", whole(t4, 6, 16), "des ondées");
+
 // ---- the selection ----
 const trim = fn("trimOffsetsToLetters");
 const t3 = "«Elle parlait trop.»";

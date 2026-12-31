@@ -391,6 +391,16 @@ function findFormInSentence(sentence, forms) {
   return null;
 }
 
+// the selected text with the words it cuts taken whole ("ondée" selected in
+// "ondées" is "ondées"): the form as it stands in the text, which is looked
+// for in the sentence by whole words
+function wholeWordsAround(blockText, start, end) {
+  const isLetter = (ch) => /[\p{L}\p{M}]/u.test(ch);
+  while (start > 0 && isLetter(blockText[start - 1])) start--;
+  while (end < blockText.length && isLetter(blockText[end])) end++;
+  return blockText.slice(start, end);
+}
+
 // the sentence the word was saved from, with the word (or phrase) underlined;
 // "" when the word is not in it (then the sentence is not shown)
 // `genders` ([[start, end, "m"|"f"], ...] in the sentence) are the nouns the
@@ -612,7 +622,7 @@ function saveWordToLearnFromDialog(id) {
     genders = null;
   }
   const sentenceGenders = shown ? parseSentenceGenders(el.dataset.sentenceGenders) : null;
-  saveWordToLearn(word.trim(), translation, shown ? el.dataset.sentence : "", shown ? el.dataset.form : "", genders, sentenceGenders);
+  saveWordToLearn(word.trim(), translation, shown ? el.dataset.sentence : "", el.dataset.form ?? "", genders, sentenceGenders);
   document.getElementById(id).close();
 }
 
@@ -718,7 +728,10 @@ function locateSavedForm(blockText, sentence, forms) {
 // entries saved without a sentence, so there is no way to tell which one it was
 function locateAllForms(blockText, forms) {
   const places = [];
-  for (const form of forms) {
+  // an entry saved without the form as it stood in the text has only the
+  // headword ("ondée"), and the text may have its plural ("ondées")
+  const candidates = [...forms, ...forms.filter(Boolean).map((form) => `${form}s`)];
+  for (const form of candidates) {
     if (!form) continue;
     const pattern = form
       .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -2109,7 +2122,7 @@ async function showHelper(selection) {
   helper.setAttribute("text", text);
   currentHelperSentence = sentenceAroundSelection(selection);
   currentHelperSentenceGenders = sentenceGenderRanges(selection, currentHelperSentence);
-  currentHelperForm = text;
+  currentHelperForm = at ? wholeWordsAround(at.block.textContent, at.start, at.end) : text;
   const chapterGenders = genderRangesOfSelection(selection, selected);
   currentHelperGenders = chapterGenders ? { text: selected, ...chapterGenders } : null;
   currentHelperAt = at;
